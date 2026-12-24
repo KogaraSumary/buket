@@ -354,7 +354,7 @@ neon:{adj:'неоновый',desc:'горит неоновыми трубкам�
   bg(c,s,r){c.fillStyle='#07060a';c.fillRect(0,0,s,s);for(let y=0,row=0;y<s;y+=20,row++)for(let x=-(row%2)*22;x<s;x+=44){c.fillStyle=css(8+r()*14,22,8+r()*5);c.fillRect(x+1.5,y+1.5,41,17);}bgVign(c,s,.6);},
   obj(geo,role,sp,ctx){const g=new T3.Group();g.add(new T3.Mesh(geo,ctx.mat('dark',()=>M.basic({vertexColors:false,color:0x08060d}))));
     const col=role==='petal'?css(sp.h,100,62):role==='leaf'||role==='stem'?'#39ff7a':role==='center'||role==='stamen'?'#ffd84a':role==='filler'?'#ffffff':role==='ribbon'?css(sp.h,100,62):'#ffb347';
-    g.add(new T3.LineSegments(new T3.EdgesGeometry(geo,30),ctx.mat('ln'+col,()=>new T3.LineBasicMaterial({color:C(col)}))));return g;}},
+    g.add(new T3.LineSegments(new T3.EdgesGeometry(geo,30),ctx.mat('ln'+col,()=>new T3.LineBasicMaterial({color:C(col),transparent:ctx.B.v===2,opacity:ctx.B.v===2?.5:1}))));return g;}},
 holo:{adj:'голографический',desc:'переливается, как голограмма',light:'none',bloom:[.6,.35,.35],shadow:false,
   bg(c,s){bgGrad(c,s,'#0b1030','#020208');c.strokeStyle='rgba(90,200,255,.25)';c.lineWidth=1;for(let i=-10;i<=10;i++){c.beginPath();c.moveTo(s/2+i*14,s*.72);c.lineTo(s/2+i*70,s);c.stroke();}for(let j=0;j<8;j++){const y=s*.72+Math.pow(j/8,1.8)*s*.28;c.beginPath();c.moveTo(0,y);c.lineTo(s,y);c.stroke();}},
   mat:(role,sp,ctx)=>{if(!ctx.timeU)ctx.timeU={value:0};return new T3.ShaderMaterial({uniforms:{time:ctx.timeU},transparent:true,depthWrite:false,blending:T3.AdditiveBlending,side:T3.DoubleSide,
@@ -367,7 +367,7 @@ blueprint:{adj:'чертёжный',desc:'начерчен на синьке с�
     c.font='10px "Courier New",monospace';c.fillText('БУКЕТ · '+B.main.name.toUpperCase(),s-184,s-53);c.fillText('ЦВЕТКОВ: '+B.flowers.length+'   ЛИСТ 1',s-184,s-35);c.fillText('МАСШТАБ 1:2   ДЛЯ НЕЁ',s-184,s-17);
     c.beginPath();c.moveTo(24,40);c.lineTo(24,s-24);c.stroke();c.save();c.translate(18,s/2);c.rotate(-Math.PI/2);c.textAlign='center';c.fillText('H = 241 мм',0,0);c.restore();},
   obj(geo,role,sp,ctx){const g=new T3.Group();g.add(new T3.Mesh(geo,ctx.mat('fill',()=>M.basic({vertexColors:false,color:C('#2a5fa6'),transparent:true,opacity:.55}))));
-    g.add(new T3.LineSegments(new T3.EdgesGeometry(geo,28),ctx.mat('ln',()=>new T3.LineBasicMaterial({color:0xffffff,transparent:true,opacity:.9}))));return g;}},
+    g.add(new T3.LineSegments(new T3.EdgesGeometry(geo,28),ctx.mat('ln',()=>new T3.LineBasicMaterial({color:0xffffff,transparent:true,opacity:ctx.B.v===2?.38:.9}))));return g;}},
 binary:{adj:'двоичный',desc:'собран из нулей и единиц',light:'none',bloom:[.9,.3,.1],shadow:false,
   pal:(role,sp)=>role==='petal'?[hslC(sp.h,90,45),hslC(sp.h2??sp.h,95,70)]:role==='leaf'||role==='stem'?pair('#13a84a','#5dff9a'):role==='center'?pair('#ffcf3a','#fff1a8'):pair('#0c6b33','#38d977'),
   bg(c,s,r){c.fillStyle='#020b07';c.fillRect(0,0,s,s);c.font='bold 9px "Courier New",monospace';c.textAlign='center';
@@ -393,7 +393,384 @@ moon:{adj:'лунный',desc:'светится серебром под луно
   mat:()=>M.std({metalness:.6,roughness:.3,emissive:new T3.Color(.02,.03,.06)}),
   extras:(ctx,r)=>fireflies(ctx,r,40)}
 };
+/* ================= ДВИЖОК 2: новые стили ================= */
+/* правка готового цвета точки: s.gl_FragColor уже посчитан, есть normal, vViewPosition, diffuseColor, vUv */
+function tap(m,key,code,head,un){m.onBeforeCompile=sh=>{if(un)Object.assign(sh.uniforms,un);sh.fragmentShader=(head||'')+'\nfloat h21(vec2 p){return fract(sin(dot(p,vec2(12.9898,78.233)))*43758.5453);}\nfloat vn(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(h21(i),h21(i+vec2(1,0)),f.x),mix(h21(i+vec2(0,1)),h21(i+vec2(1,1)),f.x),f.y);}\n'
+  +sh.fragmentShader.replace('#include <tonemapping_fragment>','{vec3 nn=normalize(normal);float fr=1.-abs(dot(nn,normalize(vViewPosition)));'+code+'}\n#include <tonemapping_fragment>');};m.customProgramCacheKey=()=>'tap'+key;return m;}
+function glowShader(ctx,body){if(!ctx.timeU)ctx.timeU={value:0};return new T3.ShaderMaterial({uniforms:{time:ctx.timeU},vertexColors:true,transparent:true,depthWrite:false,blending:T3.AdditiveBlending,side:T3.DoubleSide,
+  vertexShader:'varying vec3 vN;varying vec3 vV;varying vec3 vP;varying vec3 vC;void main(){vec4 mv=modelViewMatrix*vec4(position,1.);vN=normalize(normalMatrix*normal);vV=normalize(-mv.xyz);vP=(modelMatrix*vec4(position,1.)).xyz;vC=color;gl_Position=projectionMatrix*mv;}',
+  fragmentShader:'uniform float time;varying vec3 vN;varying vec3 vV;varying vec3 vP;varying vec3 vC;void main(){float f=1.-abs(dot(normalize(vN),vV));'+body+'}'});}
+const tick2=(ctx,dt)=>{if(ctx.timeU)ctx.timeU.value+=dt;};
+function blobs(c,s,r,n,f){for(let i=0;i<n;i++){const x=r()*s,y=r()*s,R=s*(.15+r()*.3),g=c.createRadialGradient(x,y,2,x,y,R);g.addColorStop(0,f(i));g.addColorStop(1,'rgba(0,0,0,0)');c.fillStyle=g;c.fillRect(0,0,s,s);}}
+function brushTex(){return canvasTex('brush',512,(c,s)=>{const r=rngOf(31);c.fillStyle='#b8b8b8';c.fillRect(0,0,s,s);for(let i=0;i<900;i++){const x=r()*s,y=r()*s,L=30+r()*70,w=4+r()*7,a=-1.57+(r()-.5)*.8,v=130+r()*125|0;for(let k=0;k<w;k+=1.6){const q=v+(r()-.5)*70|0;c.strokeStyle=`rgba(${q},${q},${q},.75)`;c.lineWidth=1.4;c.beginPath();const px=x-Math.sin(a)*k,py=y+Math.cos(a)*k;c.moveTo(px,py);c.lineTo(px+Math.cos(a)*L,py+Math.sin(a)*L);c.stroke();}}},true);}
+function knitTex(){return canvasTex('knit',256,(c,s)=>{c.fillStyle='#777';c.fillRect(0,0,s,s);const n=8,k=s/n;for(let y=0;y<n;y++)for(let x=0;x<n;x++)for(const d of[-1,1]){c.save();c.translate((x+.5+d*.24)*k,(y+.5)*k);c.rotate(d*.45);const g=c.createLinearGradient(-k*.22,0,k*.22,0);g.addColorStop(0,'#8a8a8a');g.addColorStop(.5,'#fff');g.addColorStop(1,'#8a8a8a');c.fillStyle=g;c.beginPath();c.ellipse(0,0,k*.21,k*.6,0,0,TAU);c.fill();c.restore();}},true);}
+function threadTex(){return canvasTex('thread',256,(c,s)=>{const r=rngOf(41);for(let x=0;x<s;x+=4){const v=170+r()*70|0,g=c.createLinearGradient(x,0,x+4,0);g.addColorStop(0,`rgb(${v-70},${v-70},${v-70})`);g.addColorStop(.5,`rgb(${v+15},${v+15},${v+15})`);g.addColorStop(1,`rgb(${v-80},${v-80},${v-80})`);c.fillStyle=g;c.fillRect(x,0,4,s);}for(let i=0;i<60;i++){c.fillStyle='rgba(60,60,60,.35)';c.fillRect(Math.floor(r()*s/4)*4,r()*s,4,1.5);}},true);}
+function bubbles(ctx,r,n){pointsCloud(ctx,n,()=>({x:(r()-.5)*6,y:-3+r()*7,z:(r()-.5)*5,v:.25+r()*.5,p:r()*TAU}),'#c8f4ff',.09,(p,d,dt,t)=>{d.forEach((q,i)=>{q.y+=q.v*dt;if(q.y>4)q.y=-3.4;p[i*3+1]=q.y;p[i*3]=q.x+Math.sin(t*1.4+q.p)*.12;});},true);}
+/* капли росы на лепестках */
+function dew(ctx,r,n){const g=new T3.SphereGeometry(1,10,8),m=ctx.mat('dew',()=>M.phys({vertexColors:false,color:0xffffff,roughness:.02,transparent:true,opacity:.42,envMapIntensity:2.6,clearcoat:1,depthWrite:false})),im=new T3.InstancedMesh(g,m,n),o=new T3.Object3D(),v=V3(),w=V3();ctx.heads.forEach(h=>h.o.updateMatrix());let k=0,gd=0;
+  while(k<n&&gd++<n*6){const h=ctx.heads[Math.floor(r()*ctx.heads.length)],ms=[];h.o.traverse(q=>{if(q.isMesh&&q.geometry.attributes.position.count>60)ms.push(q);});if(!ms.length)continue;const a=ms[0].geometry.attributes,i=Math.floor(r()*a.position.count);if(Math.abs(a.normal.getY(i))<.35)continue;const s=Math.sign(a.normal.getY(i));v.fromBufferAttribute(a.position,i);if(v.y<-.1)continue;w.fromBufferAttribute(a.normal,i);const R=(.014+r()*r()*.03);v.applyMatrix4(h.o.matrix);w.transformDirection(h.o.matrix).multiplyScalar(s);o.position.copy(v).addScaledVector(w,R*.5);o.scale.setScalar(R);o.updateMatrix();im.setMatrixAt(k++,o.matrix);}im.count=k;ctx.bq.add(im);}
+/* кубики: точки поверхности раскладываются по сетке */
+function voxels(geo,role,ctx){const p=geo.attributes.position,c=geo.attributes.color,ix=geo.index.array,k=role==='wrap'||role==='wrap2'?.13:role==='petal'?.15:role==='center'?.12:.1,m=new Map();const add=(x,y,z,i)=>{const a=Math.round(x/k),b=Math.round(y/k),d=Math.round(z/k),q=a+','+b+','+d;if(!m.has(q))m.set(q,[a*k,b*k,d*k,c.getX(i),c.getY(i),c.getZ(i)]);};
+  for(let i=0;i<ix.length;i+=3){const a=ix[i],b=ix[i+1],d=ix[i+2];add(p.getX(a),p.getY(a),p.getZ(a),a);add((p.getX(a)+p.getX(b)+p.getX(d))/3,(p.getY(a)+p.getY(b)+p.getY(d))/3,(p.getZ(a)+p.getZ(b)+p.getZ(d))/3,b);}
+  const v=[...m.values()],im=new T3.InstancedMesh(ctx.mat('vg'+k,()=>new T3.BoxGeometry(k*.98,k*.98,k*.98)),ctx.mat('vm',()=>M.std({vertexColors:false,roughness:.75,envMapIntensity:.3})),v.length),o=new T3.Matrix4(),q=new T3.Color(),j=role==='petal'?0:role==='leaf'?.013:.006;v.forEach((t,i)=>{o.setPosition(t[0]+j,t[1]+j,t[2]+j);im.setMatrixAt(i,o);im.setColorAt(i,q.setRGB(t[3],t[4],t[5]));});geo.dispose();return im;}
+const vivid=(ds,dl,s2)=>(role,sp)=>role==='petal'?[hslC(sp.h,sp.white?sp.s:clamp(sp.s+ds,55,100),clamp(sp.l+dl-14,22,86)),hslC(sp.h2,sp.white?sp.s:clamp(sp.s+ds,55,100),clamp(sp.l+dl+(s2||10),40,96))]:null;
+
+STYLES.neon.bloom2=[.5,.35,.3];STYLES.ice.bloom2=[.12,.3,.95];STYLES.moon.bloom2=[.25,.4,.85];STYLES.stars.bloom2=[.5,.35,.34];STYLES.stars.nostem=STYLES.binary.nostem=1;STYLES.binary.mat2=()=>{const m=STYLES.binary.mat();m.color.setRGB(2.4,2.4,2.4);return m;};
+STYLES.natural.mat2=liveMat();STYLES.natural.env2=.8;STYLES.natural.hd=1;
+Object.assign(STYLES,{
+sunset:{adj:'закатный',desc:'стоит в лучах заходящего солнца, и лепестки светятся насквозь',light:'sunset',env:.35,hd:1,bloom:[.28,.6,.82],
+  bg(c,s,r){const g=c.createLinearGradient(0,0,0,s);[[0,'#3a2a5c'],[.32,'#a8446c'],[.55,'#f07a50'],[.72,'#fcb868'],[1,'#6a3448']].forEach(q=>g.addColorStop(...q));c.fillStyle=g;c.fillRect(0,0,s,s);const q=c.createRadialGradient(s*.68,s*.56,s*.02,s*.68,s*.56,s*.42);q.addColorStop(0,'rgba(255,246,214,.95)');q.addColorStop(.16,'rgba(255,220,150,.75)');q.addColorStop(1,'rgba(255,160,90,0)');c.fillStyle=q;c.fillRect(0,0,s,s);for(let i=0;i<16;i++){c.fillStyle=`rgba(255,${170+r()*50|0},${130+r()*60|0},.12)`;c.beginPath();c.ellipse(r()*s,s*(.15+r()*.5),s*(.1+r()*.22),s*(.004+r()*.012),0,0,TAU);c.fill();}},
+  mat:liveMat({tr:.9}),extras:(ctx,r)=>fireflies(ctx,r,26)},
+sea:{adj:'подводный',desc:'распустился на дне моря, вокруг солнечные блики и пузырьки',light:'water',env:.4,hd:1,bloom:[.35,.5,.75],shadow:false,
+  bg(c,s,r){bgGrad(c,s,'#2aa0c4','#031430');c.globalCompositeOperation='lighter';for(let i=0;i<9;i++){const x=s*(.1+r()*.8),w=s*(.03+r()*.07);const g=c.createLinearGradient(0,0,0,s*.9);g.addColorStop(0,'rgba(190,245,255,.2)');g.addColorStop(1,'rgba(120,220,255,0)');c.fillStyle=g;c.beginPath();c.moveTo(x-w*.4,0);c.lineTo(x+w*.4,0);c.lineTo(x+w*2.4,s*.9);c.lineTo(x-w*.6,s*.9);c.fill();}c.globalCompositeOperation='source-over';for(let i=0;i<260;i++){c.fillStyle=`rgba(210,250,255,${(r()*.25).toFixed(2)})`;c.beginPath();c.arc(r()*s,r()*s,r()*s*.003,0,TAU);c.fill();}},
+  mat:(role,sp,ctx)=>{if(!ctx.timeU)ctx.timeU={value:0};return tap(M.phys({roughness:.45,map:veinTex(),sheen:new T3.Color(.1,.2,.25)}),'sea','vec2 q=vViewPosition.xy*2.2+nn.xy*.5;float a=vn(q*1.6+uT*.5),b=vn(q*1.6-uT*.4+7.);float ca=pow(1.-abs(a-b)*1.9,9.);gl_FragColor.rgb+=ca*vec3(.35,.6,.6)*(diffuseColor.rgb+.12)*smoothstep(-.3,.8,(vec4(nn,0.)*viewMatrix).y);gl_FragColor.rgb=mix(gl_FragColor.rgb,vec3(.02,.2,.34),.2);','uniform float uT;',{uT:ctx.timeU});},anim:tick2,extras:(ctx,r)=>bubbles(ctx,r,90)},
+snowy:{adj:'заснеженный',desc:'припорошен первым снегом',light:'studio',env:.45,hd:1,
+  bg(c,s,r){bgGrad(c,s,'#9fb6d2','#eaf1f8');for(let k=0;k<3;k++)for(let i=0;i<26;i++){const x=(i+r()*.6)/25*s,h=s*(.1+r()*.12)*(1.3-k*.2),y=s*(.66+k*.07);c.fillStyle=['#a9bed6','#bccddf','#d2dfec'][k];c.beginPath();c.moveTo(x-h*.24,y);c.lineTo(x,y-h);c.lineTo(x+h*.24,y);c.fill();}const g=c.createLinearGradient(0,s*.66,0,s);g.addColorStop(0,'rgba(240,246,252,.2)');g.addColorStop(.3,'#f2f7fc');g.addColorStop(1,'#ffffff');c.fillStyle=g;c.fillRect(0,s*.66,s,s);},
+  mat:liveMat({snow:1,tr:.35}),extras:(ctx,r)=>snow(ctx,r,220)},
+dew:{adj:'росистый',desc:'только что из утреннего сада, весь в каплях росы',light:'studio',env:.6,env2:.8,hd:1,
+  bg(c,s,r){bgGrad(c,s,'#dfeccb','#5f8a56');blobs(c,s,r,26,i=>['rgba(255,255,220,.35)','rgba(120,170,90,.35)','rgba(200,230,160,.4)','rgba(60,110,60,.25)'][i%4]);},
+  mat:liveMat({tr:.6}),extras:(ctx,r)=>dew(ctx,r,520)},
+jewel:{adj:'самоцветный',desc:'огранён из рубинов, сапфиров и изумрудов',light:'dark',env:1.3,flat:true,hd:1,bloom:[.3,.35,.88],
+  pal:(role,sp)=>role==='petal'?(sp.white?pair('#5a6c90','#c4d4ec'):[hslC(sp.h,95,22),hslC(sp.h2,95,56)]):role==='leaf'||role==='stem'?pair('#02361c','#19a860'):role==='wrap'||role==='wrap2'?pair('#14121c','#2c2838'):pair('#a87a24','#ffe39a'),
+  bg(c,s,r){bgGrad(c,s,'#2a1c44','#06030c',true);blobs(c,s,r,6,()=>css(r()*360,60,40,.14));},
+  mat:role=>role==='ribbon'||role==='center'||role==='stamen'?M.std({metalness:1,roughness:.2,flatShading:true}):M.phys({roughness:.04,metalness:.25,flatShading:true,clearcoat:1,clearcoatRoughness:.02}),extras:(ctx,r)=>sparkles(ctx,r,90,'#ffffff',.07)},
+pearl:{adj:'жемчужный',desc:'переливается перламутром, как внутри раковины',light:'soft',env:.7,hd:1,
+  pal:(role,sp)=>role==='petal'?[hslC(sp.h,sp.white?16:42,62),hslC(sp.h2,sp.white?16:40,84)]:role==='leaf'||role==='stem'?pair('#5c8a7e','#a8ccc0'):role==='center'||role==='stamen'?pair('#d8b878','#fff0cc'):pair('#dcd2d8','#faf4f6'),
+  bg(c,s,r){bgGrad(c,s,'#c8c4dc','#7c84a8');blobs(c,s,r,9,i=>css([330,200,160,270][i%4],50,84,.4));},
+  mat:()=>tap(M.phys({roughness:.24,clearcoat:.8,clearcoatRoughness:.12}),'pearl','vec3 ir=.5+.5*cos(6.2832*(vec3(0.,.33,.67)+fr*1.1+dot(nn,vec3(.35,.5,.1))));gl_FragColor.rgb*=mix(vec3(1.),ir*1.15+.25,.42);')},
+bronze:{adj:'бронзовый',desc:'отлит из бронзы и тронут изумрудной патиной',light:'dark',env:1.2,hd:1,
+  pal:(role,sp)=>role==='petal'?(wrapH(sp.h)>160&&wrapH(sp.h)<300?pair('#4a2a1c','#c88a70'):sp.white?pair('#7a6a50','#e8d8b0'):pair('#5a3010','#e0a050')):role==='leaf'||role==='stem'?pair('#1c4a40','#6cb8a0'):role==='wrap'||role==='wrap2'?pair('#2a1c14','#5a4030'):pair('#8a5a1c','#ffd080'),
+  bg(c,s,r){bgGrad(c,s,'#3c4a44','#0c1210',true);bgNoise(c,s,r,9000,'rgba(190,230,210,.03)');},
+  mat:()=>tap(M.std({metalness:.92,roughness:.34}),'bronze','float p=vn(vViewPosition.xy*5.+nn.xy*3.)*.6+vn(vViewPosition.yz*14.)*.4;gl_FragColor.rgb=mix(gl_FragColor.rgb,vec3(.09,.3,.25)*(.5+.8*max(nn.y,0.)),smoothstep(.56,.8,p)*.75);')},
+choco:{adj:'шоколадный',desc:'сделан из тёмного, молочного, белого и рубинового шоколада',light:'studio',env:.6,hd:1,
+  pal:(role,sp)=>{const W=[['#7a3040','#d88a90'],['#5a3018','#a8683c'],['#2a130a','#5c3018'],['#d8b888','#fbeed4']];if(role==='petal')return pair(...(sp.white?W[3]:W[Math.floor(((wrapH(sp.h)+40)%360)/90)%4]));if(role==='leaf'||role==='stem')return pair('#2c160c','#6a4024');if(role==='center'||role==='stamen')return pair('#c08a30','#ffe0a0');if(role==='ribbon')return pair('#a81c34','#e85068');return pair('#e8d8c0','#fff8ec');},
+  bg(c,s,r){bgGrad(c,s,'#f8e4d0','#d8a888');for(let i=0;i<40;i++){c.fillStyle='rgba(120,60,30,.08)';c.beginPath();c.arc(r()*s,r()*s,r()*s*.02,0,TAU);c.fill();}},
+  mat:role=>role==='ribbon'?M.phys({roughness:.25,clearcoat:.8}):M.phys({roughness:.34,clearcoat:.55,clearcoatRoughness:.28})},
+noir:{adj:'чёрный',desc:'из чёрных бархатных лепестков с алой изнанкой',light:'dark',env:.22,hd:1,shadow:'#000000',
+  pal:(role,sp)=>role==='petal'?(sp.white?pair('#3a3a42','#8a8a96'):pair('#08060a','#3a2430')):role==='leaf'||role==='stem'?pair('#0a100e','#28382f'):role==='ribbon'?pair('#7a0818','#d8203c'):role==='center'||role==='stamen'?pair('#8a6a2a','#f4d890'):pair('#16141a','#302c36'),
+  bg(c,s,r){bgGrad(c,s,'#8c1c30','#1c0208',true);bgNoise(c,s,r,8000,'rgba(255,200,200,.03)');},
+  mat:role=>role==='ribbon'?M.phys({roughness:.3,clearcoat:.6}):tap(M.phys({roughness:.6,sheen:new T3.Color(.1,.05,.07)}),'noir'+(role==='petal'),role==='petal'?'gl_FragColor.rgb+=vec3(.5,.03,.08)*pow(fr,2.6);':'gl_FragColor.rgb+=vec3(.16,.14,.2)*pow(fr,3.);')},
+stained:{adj:'витражный',desc:'собран из цветного стекла в свинцовой оправе',light:'none',flat:true,lines:'#14100e',lineOp:.9,hd:1,shadow:false,bloom:[.22,.5,.8],
+  pal:(role,sp)=>role==='wrap'||role==='wrap2'?pair('#1c4a80','#78b4d8'):vivid(25,-8,4)(role,sp),
+  bg(c,s,r,B){c.fillStyle='#14100e';c.fillRect(0,0,s,s);const cx=s/2,cy=s*.46;for(let k=0;k<6;k++){const n=8+k*5,R0=s*.12*k,R1=s*.12*(k+1);for(let i=0;i<n;i++){const a=i/n*TAU+k*.3,b=a+TAU/n;const h=[B.H+180,220,B.H+150,48,200][Math.floor(r()*5)],g=c.createRadialGradient(cx,cy,R0,cx,cy,R1);g.addColorStop(0,css(h,60,66-k*5));g.addColorStop(1,css(h,65,50-k*5));c.fillStyle=g;c.beginPath();c.arc(cx,cy,R1-s*.004,a+.02,b-.02);c.arc(cx,cy,R0+s*.004,b-.03/(k+.4),a+.03/(k+.4),true);c.fill();}}},
+  mat:()=>tap(M.std({roughness:.3,flatShading:true}),'stained','float w=vn(vViewPosition.xy*9.);vec3 c=diffuseColor.rgb;gl_FragColor.rgb=c*(.75+.55*w)*(.7+.5*abs(nn.z))+pow(max(nn.y*.6+nn.z*.6,0.),14.)*.3;')},
+water:{adj:'акварельный',desc:'написан прозрачной акварелью по мокрой бумаге',light:'none',hd:1,shadow:'#8a94b8',
+  pal:vivid(12,2,14),
+  bg(c,s,r,B){c.fillStyle='#fbf9f4';c.fillRect(0,0,s,s);blobs(c,s,r,8,i=>css(B.H+[0,30,180,200][i%4],60,78,.3));for(let i=0;i<50;i++){c.fillStyle=css(B.H+r()*60,60,70,.16);c.beginPath();c.arc(r()*s,r()*s,r()*r()*s*.012,0,TAU);c.fill();}bgNoise(c,s,r,9000,'rgba(90,90,120,.05)');},
+  mat:()=>tap(M.std({roughness:1}),'water','vec2 q=vViewPosition.xy;float n=vn(q*3.)*.55+vn(q*9.)*.3+vn(gl_FragCoord.xy*.35)*.15;float d=.42+.5*n+.75*pow(fr,3.)-.3*max(nn.y,0.);vec3 c=diffuseColor.rgb;c=pow(c,vec3(clamp(d*1.25,.3,1.9)));gl_FragColor.rgb=mix(vec3(.96,.95,.92),c,clamp(d+.18,.4,1.));')},
+oil:{adj:'масляный',desc:'написан густыми мазками масла, как у импрессионистов',light:'studio',env:.35,hd:1,
+  pal:vivid(14,-3,10),
+  bg(c,s,r,B){c.fillStyle='#2c4668';c.fillRect(0,0,s,s);const f=(x,y)=>{let a=.3;[[.25,.25,1],[.75,.35,-1],[.4,.8,-1],[.85,.8,1]].forEach(q=>{const dx=x-q[0],dy=y-q[1],d=Math.hypot(dx,dy);a+=q[2]*Math.exp(-d*5)*(Math.atan2(dy,dx)+1.57-a)*.9;});return a;};for(let i=0;i<5200;i++){const x=r(),y=r(),a=f(x,y)+(r()-.5)*.25,L=s*(.018+r()*.03),q=[[212,48,40],[200,52,56],[190,40,66],[46,62,64],[B.H,34,66]][Math.floor(Math.pow(r(),1.5)*5)];c.strokeStyle=css(q[0]+r()*12,q[1],q[2]+(r()-.5)*18-(y>.72?14:0),.9);c.lineWidth=s*(.004+r()*.006);c.lineCap='round';c.beginPath();c.moveTo(x*s,y*s);c.lineTo(x*s+Math.cos(a)*L,y*s+Math.sin(a)*L);c.stroke();}},
+  mat:()=>tap(M.std({roughness:.42,map:brushTex(),bumpMap:brushTex(),bumpScale:.035}),'oil','float k=vn(vUv*vec2(9.,3.)+diffuseColor.rg*4.);gl_FragColor.rgb*=.82+.55*k;gl_FragColor.rgb=mix(gl_FragColor.rgb,gl_FragColor.rgb*vec3(1.2,1.05,.75),smoothstep(.55,.8,k));gl_FragColor.rgb*=1.25;')},
+popart:{adj:'поп-артовый',desc:'напечатан точками, как обложка комикса',light:'studio',lines:'#120c14',lineOp:.45,hd:1,noShadow:1,shadow:false,
+  pal:vivid(40,0,6),
+  bg(c,s,r,B){const a=css(B.H+180,90,62),b=css(B.H+180,90,72);for(let i=0;i<24;i++){c.fillStyle=i%2?a:b;c.beginPath();c.moveTo(s/2,s*.5);c.arc(s/2,s*.5,s,i/24*TAU,(i+1)/24*TAU);c.fill();}const k=s/64;for(let y=0;y<64;y++)for(let x=0;x<64;x++){const d=Math.hypot(x-32,y-32)/40;c.fillStyle='rgba(255,255,255,.75)';c.beginPath();c.arc((x+(y%2)/2)*k,y*k,k*.5*clamp(1-d,0,1),0,TAU);c.fill();}},
+  mat:()=>tap(M.toon({},3),'popart','float l=dot(gl_FragColor.rgb,vec3(.35,.5,.15))/max(dot(diffuseColor.rgb,vec3(.35,.5,.15)),.02);vec2 q=mat2(.8,-.6,.6,.8)*gl_FragCoord.xy/uS;float d=length(fract(q)-.5);vec3 c=diffuseColor.rgb;gl_FragColor.rgb=mix(c,c*c*vec3(.55,.35,.6),step(d,clamp(.5-l*.5,0.,.42)));','uniform float uS;',{uS:{value:7}})},
+chalk:{adj:'меловой',desc:'нарисован цветными мелками на школьной доске',light:'none',hd:1,shadow:false,
+  pal:vivid(-5,6,14),
+  bg(c,s,r){bgGrad(c,s,'#2f4a42','#1e322c');for(let i=0;i<60;i++){c.strokeStyle='rgba(230,240,235,.03)';c.lineWidth=s*(.02+r()*.05);c.beginPath();c.moveTo(r()*s,r()*s);c.quadraticCurveTo(r()*s,r()*s,r()*s,r()*s);c.stroke();}bgNoise(c,s,r,9000,'rgba(255,255,255,.05)');c.strokeStyle='#8a6038';c.lineWidth=s*.03;c.strokeRect(0,0,s,s);c.save();c.translate(s*.8,s*.92);c.rotate(-.05);c.fillStyle='rgba(250,250,240,.8)';c.font=`${s*.06}px Caveat,"Segoe Print",cursive`;c.textAlign='center';c.fillText('для тебя',0,0);c.restore();},
+  mat:()=>tap(M.std({roughness:1}),'chalk','float g=h21(floor(gl_FragCoord.xy*.6)),st=vn(vec2(dot(gl_FragCoord.xy,vec2(.7,.7))*.32,dot(gl_FragCoord.xy,vec2(.7,-.7))*.03));float d=.2+.55*st+1.3*pow(fr,2.2);d*=.55+.7*g;gl_FragColor.rgb=mix(vec3(.028,.065,.05),diffuseColor.rgb,clamp(d,0.,1.));')},
+xray:{adj:'рентгеновский',desc:'просвечен насквозь, видна каждая складка лепестков',light:'none',hd:1,shadow:false,
+  bg(c,s,r){bgGrad(c,s,'#0c1a26','#010306',true);c.fillStyle='rgba(190,225,240,.55)';c.font=`${s*.026}px "Courier New",monospace`;c.fillText('R',s*.05,s*.07);c.fillText('БУКЕТ · 1 СНИМОК',s*.6,s*.96);},
+  mat:(role,sp,ctx)=>glowShader(ctx,'float a=.018+pow(f,2.2)*.34;float l=dot(vC,vec3(.3,.5,.2));gl_FragColor=vec4(vec3(.62,.86,1.)*(.55+l*.5)*a,1.);')},
+aurora:{adj:'сияющий',desc:'соткан из северного сияния',light:'none',hd:1,nostem:1,bloom:[.4,.5,.45],shadow:false,
+  bg(c,s,r){bgGrad(c,s,'#050a20','#0a1a2c');bgStars(c,s,r,420);c.globalCompositeOperation='lighter';for(let k=0;k<4;k++)for(let x=0;x<s;x+=3){const y=s*(.3+k*.08)+Math.sin(x/s*7+k*2)*s*.07+Math.sin(x/s*17+k)*s*.02,h=s*(.16+.1*Math.sin(x/s*11+k*3)),g=c.createLinearGradient(0,y-h,0,y);g.addColorStop(0,'rgba(120,60,200,0)');g.addColorStop(.6,'rgba(60,200,170,.09)');g.addColorStop(1,'rgba(90,255,160,.16)');c.fillStyle=g;c.fillRect(x,y-h,3,h);}c.globalCompositeOperation='source-over';},
+  mat:(role,sp,ctx)=>glowShader(ctx,'float w=sin(vP.y*2.2+vP.x*1.4+time*.7)*.5+.5;vec3 a=mix(vec3(.08,1.,.5),vec3(.5,.18,1.),w);a=mix(a,vC*1.5,.4);float r=.75+.25*sin(vP.x*22.+vP.z*18.+time*1.3);gl_FragColor=vec4(a*r*(.025+pow(f,1.8)*.27),1.);'),anim:tick2,extras:(ctx,r)=>sparkles(ctx,r,60,'#b8ffe0',.05)},
+retro:{adj:'ретровейвовый',desc:'приехал из восьмидесятых, с неоновым солнцем и сеткой',light:'dark',env:.9,hd:1,bloom:[.4,.45,.6],shadow:false,
+  pal:(role,sp)=>role==='petal'?(sp.white?pair('#6a50c8','#c8f4ff'):wrapH(sp.h)>40&&wrapH(sp.h)<290?pair('#1840c0','#40e8ff'):pair('#a010a0','#ff70b8')):role==='leaf'||role==='stem'?pair('#101c60','#1cb8c0'):role==='ribbon'?pair('#ff3c90','#ffd05c'):role==='center'||role==='stamen'?pair('#ff9020','#fff080'):pair('#1c1048','#4a2c90'),
+  bg(c,s){const g=c.createLinearGradient(0,0,0,s*.66);g.addColorStop(0,'#0c0530');g.addColorStop(.7,'#64188c');g.addColorStop(1,'#f8488c');c.fillStyle=g;c.fillRect(0,0,s,s*.67);const q=c.createLinearGradient(0,s*.14,0,s*.66);q.addColorStop(0,'#ffe45c');q.addColorStop(1,'#ff2c88');c.save();c.beginPath();for(let i=0;i<12;i++){const y=s*(.12+i*.046);c.rect(0,y,s,s*.046*(1-i*.055));}c.clip();c.fillStyle=q;c.beginPath();c.arc(s/2,s*.42,s*.3,0,TAU);c.fill();c.restore();c.fillStyle='#0a0424';c.fillRect(0,s*.66,s,s);c.strokeStyle='#ff48c8';c.lineWidth=s*.0025;for(let i=-14;i<=14;i++){c.beginPath();c.moveTo(s/2+i*s*.035,s*.66);c.lineTo(s/2+i*s*.2,s);c.stroke();}for(let j=0;j<11;j++){const y=s*(.66+.34*Math.pow(j/11,2));c.beginPath();c.moveTo(0,y);c.lineTo(s,y);c.stroke();}},
+  mat:()=>tap(M.phys({roughness:.25,metalness:.35,clearcoat:.7}),'retro','gl_FragColor.rgb+=mix(vec3(.9,.1,.55),vec3(.05,.7,.95),smoothstep(-.6,.6,nn.x))*pow(fr,2.4)*.8;')},
+balloon:{adj:'воздушный',desc:'надут из блестящих воздушных шариков',light:'studio',env:1.25,hd:1,
+  pal:vivid(30,4,2),
+  bg(c,s,r,B){bgGrad(c,s,'#bfe6fb','#fdf1f6');c.fillStyle='rgba(255,255,255,.75)';for(let i=0;i<9;i++){const x=r()*s,y=r()*s*.8,q=s*(.03+r()*.04);for(let k=0;k<5;k++){c.beginPath();c.arc(x+(k-2)*q*.8,y-(k%2)*q*.4,q*(1-Math.abs(k-2)*.2),0,TAU);c.fill();}}},
+  mat:()=>M.phys({roughness:.1,clearcoat:1,clearcoatRoughness:.02})},
+knit:{adj:'вязаный',desc:'связан крючком из мягкой шерсти',light:'soft',env:.2,hd:1,
+  pal:(role,sp)=>role==='petal'?[hslC(sp.h,sp.s*.75,sp.l-10),hslC(sp.h2,sp.s*.7,sp.l+4)]:role==='leaf'||role==='stem'?pair('#4a6a3c','#8aa868'):null,
+  bg(c,s,r){c.fillStyle='#e8dcc8';c.fillRect(0,0,s,s);const k=s/40;for(let y=0;y<41;y++)for(let x=0;x<41;x++)for(const d of[-1,1]){c.save();c.translate((x+.5+d*.24)*k,y*k);c.rotate(d*.45);c.fillStyle=(y%10<2)?'#d8a89a':'#f3eadb';c.strokeStyle='rgba(120,90,60,.22)';c.lineWidth=1;c.beginPath();c.ellipse(0,0,k*.2,k*.58,0,0,TAU);c.fill();c.stroke();c.restore();}},
+  mat:role=>{const t=knitTex(),q=ctxTex('knit'+(role==='petal'?1:3),t,role==='petal'?1:3);return tap(M.std({roughness:1,map:q,bumpMap:q,bumpScale:.05}),'knit','gl_FragColor.rgb*=1.45;gl_FragColor.rgb+=diffuseColor.rgb*pow(fr,2.)*.6*(.6+.8*h21(gl_FragCoord.xy));');}},
+stitch:{adj:'вышитый',desc:'вышит шёлковой гладью на льне',light:'studio',env:.45,hd:1,
+  pal:vivid(8,-2,10),
+  bg(c,s,r){c.fillStyle='#ece4d4';c.fillRect(0,0,s,s);for(let i=0;i<s;i+=3){c.fillStyle=`rgba(${140+r()*60|0},${120+r()*60|0},${90+r()*50|0},.16)`;c.fillRect(i,0,1.4,s);c.fillRect(0,i,s,1.4);}c.lineWidth=s*.028;c.strokeStyle='#c89858';c.beginPath();c.arc(s/2,s/2,s*.475,0,TAU);c.stroke();c.lineWidth=s*.005;c.strokeStyle='#8a5c28';c.beginPath();c.arc(s/2,s/2,s*.46,0,TAU);c.stroke();c.beginPath();c.arc(s/2,s/2,s*.49,0,TAU);c.stroke();},
+  mat:role=>{const q=ctxTex('thread'+role,threadTex(),role==='petal'?.6:1);return tap(M.std({roughness:.5,map:q,bumpMap:q,bumpScale:.03}),'stitch','gl_FragColor.rgb*=1.35;');}},
+mirror:{adj:'зеркальный',desc:'выложен осколками зеркал, как диско-шар',light:'dark',env:1.5,flat:true,hd:1,bloom:[.35,.4,.85],
+  pal:(role,sp)=>role==='petal'?[hslC(sp.h,sp.white?8:45,52),hslC(sp.h2,sp.white?8:40,80)]:role==='leaf'||role==='stem'?pair('#406a68','#a8d8d0'):pair('#6a6a80','#e8e8f8'),
+  bg(c,s,r){bgGrad(c,s,'#3c1460','#08040f',true);c.globalCompositeOperation='lighter';for(let i=0;i<110;i++){const a=r()*TAU,d=s*(.15+r()*.6);c.save();c.translate(s/2+Math.cos(a)*d,s*.45+Math.sin(a)*d);c.rotate(a);c.fillStyle=css([310,190,50,260][i%4],90,70,.12+r()*.2);c.fillRect(0,0,s*(.012+r()*.02),s*.011);c.restore();}c.globalCompositeOperation='source-over';},
+  mat:()=>M.std({metalness:1,roughness:.07,flatShading:true}),extras:(ctx,r)=>sparkles(ctx,r,80,'#ffffff',.08)},
+voxel:{adj:'кубический',desc:'построен из кубиков, как в игре',light:'studio',env:.3,hd:1,simple:1,
+  pal:vivid(16,0,8),
+  bg(c,s){const k=s/32;for(let j=0;j<32;j++)for(let i=0;i<32;i++){const n=(i*7+j*13)%5;c.fillStyle=j<23?css(205,70,68+j*.6):j<25?css(105,45,40+n*2):css(28,38,30+n*2);c.fillRect(i*k,j*k,k+1,k+1);}c.fillStyle='#fff';[[3,4,6],[5,3,3],[20,7,7],[22,6,4],[12,2,4]].forEach(q=>c.fillRect(q[0]*k,q[1]*k,q[2]*k,k));c.fillStyle='#ffe870';c.fillRect(27*k,2*k,3*k,3*k);},
+  obj:(geo,role,sp,ctx)=>voxels(geo,role,ctx),mat:()=>M.std({roughness:.8})}
+});
+function ctxTex(key,t,k){if(TEX[key])return TEX[key];const q=t.clone();q.repeat.set(k,k);q.needsUpdate=true;TEX[key]=q;return q;}
 const STYLE_KEYS=Object.keys(STYLES);
+
+/* ================= ДВИЖОК 2: лепестки, библиотека цветов ================= */
+const V3=(x,y,z)=>new T3.Vector3(x,y,z);
+const lerp=(a,b,t)=>a+(b-a)*t;
+const sstep=(a,b,x)=>{x=clamp((x-a)/(b-a),0,1);return x*x*(3-2*x);};
+/* краска: 'основание>середина>край' */
+const SPECS=new Map();
+function spec(str){if(typeof str!=='string')return str;let s=SPECS.get(str);if(s)return s;
+  const hx=str.split('>').map(x=>'#'+(x.length===3?x.replace(/./g,'$&$&'):x));while(hx.length<3)hx.push(hx[hx.length-1]);
+  const a={},b={};new T3.Color(hx[1]).getHSL(a);new T3.Color(hx[2]).getHSL(b);let h=a.h*360,h2=b.h*360;if(a.s<.06)h=h2;if(b.s<.06)h2=h;if(h2-h>180)h2-=360;if(h-h2>180)h2+=360;
+  s={key:str,h,s:a.s*100,l:a.l*100,h2,white:a.s<.2||a.l>.9,stops:hx.map(x=>{const c=C(x),m=Math.max(c.r,c.g,c.b),q=a.s<.2?1:1.4;return c.setRGB(m*Math.pow(c.r/m||0,q),m*Math.pow(c.g/m||0,q),m*Math.pow(c.b/m||0,q)).multiplyScalar(.95);})};SPECS.set(str,s);return s;}
+function stopsOf(ctx,role,sp){const k=role+'|'+sp.key;let v=ctx.stops.get(k);if(v)return v;const d=ctx.st.pal&&ctx.st.pal(role,sp);
+  v=d?[d[0],d[0].clone().lerp(d[1],.55),d[1]]:sp.stops;ctx.stops.set(k,v);return v;}
+function grad3(st,t,o){if(t<.5)return o.copy(st[0]).lerp(st[1],t*2);return o.copy(st[1]).lerp(st[2],t*2-1);}
+
+/* накопитель геометрии одной «краски» */
+const ICO=[null,null];
+function ico(d){if(!ICO[d]){const g=new T3.IcosahedronGeometry(1,d),p=g.attributes.position,m=new Map(),v=[],ix=[];
+  for(let i=0;i<p.count;i++){const k=[p.getX(i),p.getY(i),p.getZ(i)].map(x=>x.toFixed(4)).join();if(!m.has(k)){m.set(k,v.length/3);v.push(p.getX(i),p.getY(i),p.getZ(i));}ix.push(m.get(k));}ICO[d]={v,ix};}return ICO[d];}
+class Geo{constructor(){this.p=[];this.c=[];this.u=[];this.i=[];}
+  get n(){return this.p.length/3;}
+  build(){const g=new T3.BufferGeometry();g.setAttribute('position',new T3.Float32BufferAttribute(this.p,3));g.setAttribute('color',new T3.Float32BufferAttribute(this.c,3));g.setAttribute('uv',new T3.Float32BufferAttribute(this.u,2));g.setIndex(this.i);g.computeVertexNormals();return g;}}
+const _v=T3?new T3.Vector3():null,_c=T3?new T3.Color():null,_k=T3?new T3.Color():null;
+class Bld{ // собирает цветок из лепестков, шариков и трубочек
+  constructor(ctx,r){this.ctx=ctx;this.r=r;this.g=new Map();this.f=null;this.flat=!!ctx.st.flat;this.lod=1;this.light=1;}
+  geo(role,sp){sp=spec(sp);const k=role+'|'+sp.key;let e=this.g.get(k);if(!e){e={role,sp,g:new Geo()};this.g.set(k,e);}return e.g;}
+  put(G,x,y,z,c,u,v){_v.set(x,y,z);if(this.f)_v.applyMatrix4(this.f);G.p.push(_v.x,_v.y,_v.z);G.c.push(c.r*this.light,c.g*this.light,c.b*this.light);G.u.push(u,v);}
+  in(m,fn){const o=this.f;this.f=o?o.clone().multiply(m):m;fn();this.f=o;}
+  /* рамка: точка, направление, размер, поворот */
+  at(p,d,sz,roll,fn){const q=new T3.Quaternion().setFromUnitVectors(Y,d.clone().normalize());if(roll)q.multiply(new T3.Quaternion().setFromAxisAngle(Y,roll));this.in(new T3.Matrix4().compose(p,q,V3(sz,sz,sz)),fn);}
+  petal(sp,az,P){const r=this.r,G=this.geo(P.role||'petal',sp),S=stopsOf(this.ctx,P.role||'petal',spec(sp));
+    const R=P.rim&&stopsOf(this.ctx,'petal',spec(P.rim)),E=P.eye&&stopsOf(this.ctx,'petal',spec(P.eye)),T=P.stripe&&stopsOf(this.ctx,'petal',spec(P.stripe));
+    let nx=P.nx||5,ny=P.ny||9;if(this.flat){nx=2;ny=Math.min(4,ny);}else if(this.lod<1){nx=Math.max(2,Math.round(nx*this.lod));ny=Math.max(3,Math.round(ny*this.lod));}
+    const L=P.L,W=P.W,ph=r()*TAU,ph2=r()*TAU,ca=Math.cos(az),sa=Math.sin(az),m=P.m==null?.6:P.m,w0=P.w0==null?.25:P.w0,a=P.a||1,p=P.p||2,q=P.q||2,shade=1+(r()-.5)*.1;
+    const cup=P.cup||0,ruf=P.ruf||0,rf=P.rf||3,st0=G.n;let rad=P.r0||0,y=P.y||0,pt=0;const e=P.e||0,b=P.b||0,bp=P.bp||1,b2=P.b2||0;
+    for(let j=0;j<=ny;j++){const u=j/ny,t=1-Math.pow(1-u,p>=1.7?1.55:1.1);
+      // ось лепестка: угол меняется по длине
+      const steps=j?4:0;for(let k=1;k<=steps;k++){const tt=lerp(pt,t,(k-.5)/steps),fi=e+b*Math.pow(tt,bp)+b2*sstep(.55,1,tt),dl=(t-pt)/steps*L;rad+=Math.cos(fi)*dl;y+=Math.sin(fi)*dl;}
+      pt=t;const fi=e+b*Math.pow(t,bp)+b2*sstep(.55,1,t),cf=Math.cos(fi),sf=Math.sin(fi);
+      let w=t<m?lerp(w0,1,Math.pow(Math.sin(t/m*Math.PI/2),a)):Math.pow(Math.max(0,1-Math.pow((t-m)/(1-m),p)),1/q);if(P.pt)w+=0;w*=W;
+      const tw=(P.tw||0)*t,ctw=Math.cos(tw),stw=Math.sin(tw),cc=cup*(P.cupT==null?1:lerp(1,P.cupT,t));
+      for(let i=0;i<=nx;i++){const s=i/nx*2-1,as=Math.abs(s);let x,z;
+        if(Math.abs(cc)>.02){x=w*Math.sin(cc*s)/cc;z=w*(1-Math.cos(cc*s))/cc;}else{x=w*s;z=0;}
+        if(P.fold)z+=P.fold*w*as;if(P.roll)z-=P.roll*W*sstep(.45,1,as)*sstep(.15,.7,t);
+        let ex=0;if(ruf){const am=ruf*W*(as*as*.8+.35*sstep(.7,1,t))*sstep(.1,.7,t);z+=am*Math.sin(rf*TAU*t*.7+ph+(s>0?1.9:0)+s*rf*1.3);}
+        if(P.notch)ex-=P.notch*L*(1-as)*sstep(.7,1,t);if(P.fr)ex+=P.fr*L*((i+j)%2?1:-1)*(r()*.6+.4)*sstep(.88,1,t);if(P.pt)ex+=P.pt*L*Math.pow(1-as,2)*sstep(.7,1,t);
+        const X=x*ctw-z*stw,Z=x*stw+z*ctw,rr=rad-sf*Z+cf*ex,yy=y+cf*Z+sf*ex;
+        grad3(S,P.g?Math.pow(t,P.g):t,_c);if(E)_c.lerp(grad3(E,t,_k),1-sstep((P.eyeT||.3)*.6,P.eyeT||.3,t+as*.04));if(T)_c.lerp(grad3(T,t,_k),(1-sstep(.08,P.sw||.3,as))*sstep(0,.1,t)*(1-sstep(.7,1,t)*.7));
+        if(R)_c.lerp(grad3(R,t,_k),Math.max(sstep(P.rimW||.7,1,as*sstep(.1,.5,t)),sstep(.86,.99,t)));
+        _c.multiplyScalar(shade*lerp(P.ao==null?.6:P.ao,1,sstep(0,.5,t)));
+        this.put(G,ca*rr-sa*X,yy,sa*rr+ca*X,_c,s*.5+.5,t);}}
+    for(let j=0;j<ny;j++)for(let i=0;i<nx;i++){const A=st0+j*(nx+1)+i,B=A+nx+1;G.i.push(A,B,A+1,B,B+1,A+1);}
+    // крапинки
+    if(P.dots){const D=this.geo('stamen',P.dotc||'5a1408>6a1a10>7a2414'),DS=stopsOf(this.ctx,'stamen',spec(P.dotc||'5a1408>6a1a10>7a2414'));for(let k=0;k<P.dots;k++){const jj=1+Math.floor(r()*(ny*.62)),ii=1+Math.floor(r()*(nx-1)),o=(st0+jj*(nx+1)+ii)*3;
+      const f=this.f;this.f=null;this.ball2(D,G.p[o],G.p[o+1],G.p[o+2],.016*(f?f.getMaxScaleOnAxis():1)*(1+r()),DS[1]);this.f=f;}}}
+  ball2(G,x,y,z,rad,c){const I=ico(0),o=G.n;for(let i=0;i<I.v.length;i+=3)this.put(G,x+I.v[i]*rad,y+I.v[i+1]*rad*.6,z+I.v[i+2]*rad,c,.5,.5);I.ix.forEach(k=>G.i.push(o+k));}
+  ring(sp,n,P){const r=this.r,rot=P.rot==null?0:P.rot,A=P.ang;const N=A?A.length:n;for(let i=0;i<N;i++){const jt=P.jit==null?.05:P.jit,az=A?A[i]:rot+(i+(P.off||0))*TAU/N+(r()-.5)*jt;
+    this.petal(sp,az,{...P,L:P.L*(1+(r()-.5)*jt*2),W:P.W*(1+(r()-.5)*jt*2),e:(P.e||0)+(r()-.5)*jt*1.4});}}
+  spiral(sp,n,P0,P1,o){o=o||{};const r=this.r,pw=o.pw||.85;for(let i=0;i<n;i++){const f=Math.pow(i/(n-1),pw),P={};for(const k in P0)P[k]=typeof P0[k]==='number'&&typeof P1[k]==='number'&&k!=='nx'&&k!=='ny'?lerp(P0[k],P1[k],f):P0[k];
+    P.L*=1+(r()-.5)*.08;P.W*=1+(r()-.5)*.1;P.e+=(r()-.5)*.08;this.petal(o.sp2&&f>(o.at||.6)?o.sp2:sp,i*2.39996+(r()-.5)*.12,P);}}
+  ball(role,sp,x,y,z,rad,d,sq){const G=this.geo(role,sp),S=stopsOf(this.ctx,role,spec(sp)),I=ico(this.flat?0:d||0),o=G.n;for(let i=0;i<I.v.length;i+=3){const yy=I.v[i+1];grad3(S,yy*.5+.5,_c);this.put(G,x+I.v[i]*rad,y+yy*rad*(sq||1),z+I.v[i+2]*rad,_c,I.v[i]*.5+.5,yy*.5+.5);}I.ix.forEach(k=>G.i.push(o+k));}
+  tube(role,sp,pts,r0,r1,seg){const G=this.geo(role,sp),S=stopsOf(this.ctx,role,spec(sp)),n=pts.length,o=G.n;seg=this.flat?4:seg||5;let U=null;
+    for(let j=0;j<n;j++){const T=V3().subVectors(pts[Math.min(n-1,j+1)],pts[Math.max(0,j-1)]).normalize();if(!U){U=Math.abs(T.y)>.9?V3(1,0,0):V3(0,1,0);}U=U.clone().addScaledVector(T,-U.dot(T)).normalize();const Q=V3().crossVectors(T,U),t=j/(n-1),R=lerp(r0,r1,t);grad3(S,t,_c);const cc=_c.clone();
+      for(let i=0;i<=seg;i++){const a=i/seg*TAU,x=Math.cos(a)*R,y=Math.sin(a)*R;this.put(G,pts[j].x+U.x*x+Q.x*y,pts[j].y+U.y*x+Q.y*y,pts[j].z+U.z*x+Q.z*y,cc,i/seg,t);}}
+    for(let j=0;j<n-1;j++)for(let i=0;i<seg;i++){const A=o+j*(seg+1)+i,B=A+seg+1;G.i.push(A,A+1,B,B,A+1,B+1);}}
+  /* тело вращения по профилю [[радиус, высота], …] */
+  lathe(role,sp,prof,seg,fn){const G=this.geo(role,sp),S=stopsOf(this.ctx,role,spec(sp)),o=G.n,n=prof.length;seg=this.flat?Math.min(8,seg||16):seg||16;
+    for(let j=0;j<n;j++)for(let i=0;i<=seg;i++){const a=i/seg*TAU,t=j/(n-1),k=fn?fn(a,t):null,R=prof[j][0]*(k?k[0]:1),y=prof[j][1]+(k?k[1]:0);grad3(S,t,_c);this.put(G,Math.cos(a)*R,y,Math.sin(a)*R,_c,i/seg,t);}
+    for(let j=0;j<n-1;j++)for(let i=0;i<seg;i++){const A=o+j*(seg+1)+i,B=A+seg+1;G.i.push(A,B,A+1,B,B+1,A+1);}}
+  /* серединка: купол с семечками по спирали */
+  disc(sp,rad,h,n,o){o=o||{};const y0=o.y||0,s2=o.s2||sp,sz=(o.sz||1)*rad/Math.sqrt(n)*.95;this.lathe('center',sp,[[rad*1.02,y0-rad*.25],[rad,y0],[rad*.88,y0+h*.48],[rad*.6,y0+h*.82],[rad*.28,y0+h*.98],[.001,y0+h]],18);
+    for(let i=0;i<n;i++){const q=Math.sqrt((i+.5)/n),a=i*2.39996,R=rad*.97*q,y=y0+h*Math.sqrt(Math.max(0,1-q*q));this.ball('center',q>(o.at||.62)?s2:sp,Math.cos(a)*R,y,Math.sin(a)*R,sz*(o.grow?lerp(.7,1.2,q):1),0,o.sq||1.3);}}
+  /* пучок тычинок */
+  stam(n,o){const r=this.r;for(let i=0;i<n;i++){const a=o.even?i*TAU/n+(o.rot||0):r()*TAU,q=o.even?1:Math.sqrt((i+.5)/n),e=lerp(1.5,o.e==null?.7:o.e,q),L=o.L*(1+(r()-.5)*.25),r0=(o.r0||.03)*q,p=[];
+      for(let k=0;k<=3;k++){const t=k/3,fi=e+(o.b||0)*t;const pr=k?p[k-1]:null;p.push(pr?V3(pr.x+Math.cos(a)*Math.cos(fi)*L/3,pr.y+Math.sin(fi)*L/3,pr.z+Math.sin(a)*Math.cos(fi)*L/3):V3(Math.cos(a)*r0,o.y||0,Math.sin(a)*r0));}
+      this.tube('stamen',o.c||'e8e4b0>f0ecc0>f8f4d0',p,o.w||.009,(o.w||.009)*.7,3);const t=p[3];if(o.ar!==0){if(o.long)this.at(t,V3(-Math.sin(a),.25,Math.cos(a)),1,0,()=>this.ball('stamen',o.ac||'8a3a10>b05018>d07028',0,0,0,o.ar||.03,0,2.6));else this.ball('stamen',o.ac||'c88a10>e8b020>ffd850',t.x,t.y,t.z,o.ar||.022,0,1);}}}
+  /* чашелистики */
+  sepals(n,L,W,o){this.ring('2f5a2a>4f7f3c>86ab5a',n,{role:'leaf',L,W,e:-.5,b:.5,cup:.4,p:1.2,q:1,m:.35,w0:.7,y:-.03,r0:.04,nx:2,ny:5,...o});}
+  /* раскладки соцветий */
+  dome(n,rad,pol,sz,fn){const r=this.r;for(let i=0;i<n;i++){const p=Math.acos(1-(i+.5)/n*(1-Math.cos(pol))),a=i*2.39996,d=V3(Math.sin(p)*Math.cos(a),Math.cos(p),Math.sin(p)*Math.sin(a));this.at(d.clone().multiplyScalar(rad*(1+(r()-.5)*.05)).add(V3(0,-rad*.45,0)),d,sz*(.9+r()*.2),r()*TAU,()=>fn(i));}}
+  spike(n,h,rad,sz,fn,o){o=o||{};const r=this.r,y0=o.y0||.1;for(let i=0;i<n;i++){const t=i/(n-1),a=i*(o.da||2.39996),R=rad*lerp(1,o.top||.25,t),d=V3(Math.cos(a),lerp(o.d0==null?.2:o.d0,o.d1==null?1.2:o.d1,t),Math.sin(a));this.at(V3(Math.cos(a)*R,y0+t*h,Math.sin(a)*R),d,sz*lerp(1,o.s1||.4,t)*(.92+r()*.16),r()*(o.roll==null?TAU:0)+(o.roll||0),()=>fn(i,t));}
+    this.tube('stem','3a6a30>4f8040>6a9a50',[V3(0,-.25,0),V3(0,y0+h*.5,0),V3(0,y0+h*1.02,0)],o.sw||.03,.012,5);}
+}
+const GRN='2f5a2a>4f7f3c>86ab5a',GRNL='5a8a38>86b050>b4d078',YEL='c88208>f0b41c>ffde60',GOLDC='a85e08>d88c14>f8c038',DARK='1a1016>2c1a26>4a3040',WHT='e8ead8>fdfdf6>ffffff',BRN='2a1608>4a2a10>7a4a1c';
+
+/* ===== библиотека: t — роль (m главный, a второй план, f мелкий, s колосок), sz — размер, c — природные расцветки ===== */
+const LIB=[
+/* --- розы и густые бутоны --- */
+{name:'роза',pl:'розы',ins:'розой',t:'ma',sz:1,c:['a0102a>d01c3c>e8405c','e88a9c>f7b9c4>fde0e2','f6e3c2>fdf3df>fffaf0','d85a28>f58a50>ffc090','f0a818>fccc50>ffe898','b04a90>d880b8>f0b8dc','e8e8d8>fbfbf4>ffffff'],
+ d(g,r,c){g.spiral(c[0],38,{L:1,W:.62,e:.1,b:1.25,b2:-1.5,cup:.5,m:.62,p:2.3,q:2.1,w0:.35,r0:.14,y:-.05,roll:.12,ruf:.05,ao:.45,nx:6,ny:10},{L:.62,W:.26,e:1.3,b:.35,b2:-.5,cup:2.1,m:.55,p:2.3,q:2.1,w0:.6,r0:.02,y:.05,roll:.02,ruf:.02,ao:.35,nx:6,ny:10});g.sepals(5,.6,.1,{e:-.3});}},
+{name:'садовая роза',pl:'садовые розы',ins:'садовой розой',t:'m',sz:1.12,c:['f0a090>fac8b4>fee8dc','e8789a>f8a8c0>fdd8e2','f2dcb0>fcf0d4>fffaf0','c04070>e07098>f8b0c8','e8a050>f8c888>fee6c0'],
+ d(g,r,c){g.spiral(c[0],18,{L:.98,W:.56,e:.05,b:1.5,b2:-.7,cup:.7,m:.62,w0:.4,r0:.14,y:-.08,ao:.5,nx:6,ny:9},{L:.8,W:.46,e:.5,b:1.2,b2:-.3,cup:1,m:.6,w0:.4,r0:.1,y:-.02,ao:.4,nx:6,ny:9});
+  for(let q=0;q<5;q++)g.at(V3(Math.cos(q*TAU/5)*.2,.02,Math.sin(q*TAU/5)*.2),V3(Math.cos(q*TAU/5)*.25,1,Math.sin(q*TAU/5)*.25),.62,q,()=>g.spiral(c[0],11,{L:.8,W:.34,e:.9,b:.8,b2:-.4,cup:1.2,w0:.5,r0:.16,ruf:.08,ao:.35,nx:4,ny:7},{L:.62,W:.2,e:1.4,b:.4,b2:0,cup:1.9,w0:.6,r0:.02,ruf:.05,ao:.35,nx:4,ny:7}));}},
+{name:'пион',pl:'пионы',ins:'пионом',t:'m',sz:1.2,c:['e06a90>f59cb8>fdd6e0','f4c8cc>fde8e8>ffffff','b01848>d83868>f080a0','f08878>fab4a4>fee0d4','8a1030>b02048>d85070'],
+ d(g,r,c){g.ring(c[0],8,{L:1.02,W:.56,e:-.05,b:1.45,cup:.7,m:.64,w0:.35,r0:.12,y:-.12,ruf:.07,notch:.05,ao:.5,nx:7,ny:10});g.ring(c[0],8,{L:.96,W:.5,e:.25,b:1.35,cup:.8,off:.5,m:.66,w0:.35,r0:.1,y:-.06,ruf:.09,notch:.06,ao:.45,nx:6,ny:9});
+  g.spiral(c[0],52,{L:.84,W:.3,e:.55,b:1,b2:-.3,cup:.7,m:.72,w0:.25,r0:.12,ruf:.3,rf:2.4,notch:.1,ao:.4,nx:4,ny:7},{L:.62,W:.2,e:1.42,b:.3,b2:-.4,cup:.9,m:.74,w0:.25,r0:.02,ruf:.4,rf:2.4,notch:.12,ao:.4,nx:4,ny:7});}},
+{name:'ранункулюс',pl:'ранункулюсы',ins:'ранункулюсом',t:'ma',sz:.85,c:['e86a28>fb9848>ffc88a','f090a8>fbbcca>fde4e8','f8d028>fee468>fff4b0','f2ead0>fffaf0>ffffff','a01838>c83050>e87088'],
+ d(g,r,c){g.spiral(c[0],64,{L:.86,W:.5,e:-.1,b:1.75,cup:.85,m:.6,w0:.45,r0:.14,y:-.1,ao:.4,nx:5,ny:7},{L:.46,W:.2,e:.7,b:1.6,cup:1.8,m:.6,w0:.6,r0:.03,y:.1,ao:.4,nx:4,ny:6},{pw:.7});g.ball('center','5a8a30>7aa848>a0c860',0,.42,0,.07,1);}},
+{name:'камелия',pl:'камелии',ins:'камелией',t:'ma',sz:.95,c:['d02850>ee5478>f890a8','f6d8dc>fff0f0>ffffff','f07898>fba8bc>fedce2'],
+ d(g,r,c){for(let k=0;k<8;k++)g.ring(c[0],k<6?6:4,{L:1-k*.105,W:.44-k*.036,e:.02+k*.16,b:.55,b2:-.25,cup:.4+k*.09,m:.62,w0:.5,off:k%2?.5:0,rot:k*.13,r0:.06,y:k*.035,pt:.05,ao:.5,jit:.025,nx:5,ny:8});}},
+{name:'эустома',pl:'эустомы',ins:'эустомой',t:'a',sz:.82,c:['f4f0ff>e4d8fa>8a5cc0','6a3aa0>9060c8>c0a0e4','f8e8ec>fcd8e2>f098b4','f0f2e0>fcfdf4>ffffff'],
+ d(g,r,c){g.spiral(c[0],15,{L:1,W:.5,e:.35,b:.95,b2:-.95,cup:.75,m:.7,w0:.3,r0:.06,ruf:.16,rf:2,ao:.5,nx:6,ny:10},{L:.72,W:.32,e:1.2,b:.4,b2:-.3,cup:1.6,m:.68,w0:.4,r0:.03,ruf:.1,rf:2,ao:.4,nx:5,ny:9});g.ball('center',GRNL,0,.34,0,.06,1);}},
+{name:'гвоздика',pl:'гвоздики',ins:'гвоздикой',t:'a',sz:.75,c:['c81838>e83858>f87890','f498b8>fbc4d6>fff0f4','f4ecd8>fffdf6>ffffff','8a3a98>b060c0>dca0e0','f8b850>fdd488>c83040'],
+ d(g,r,c){g.spiral(c[0],46,{L:.92,W:.42,e:.05,b:.85,b2:-.35,cup:.25,m:.82,w0:.12,p:3,q:2.4,r0:.05,ruf:.34,rf:3,fr:.06,ao:.5,nx:7,ny:7},{L:.66,W:.28,e:1.4,b:.2,cup:.4,m:.82,w0:.12,p:3,q:2.4,r0:.02,ruf:.42,rf:3,fr:.08,ao:.45,nx:6,ny:7});}},
+/* --- многолепестковые --- */
+{name:'георгин',pl:'георгины',ins:'георгином',t:'m',sz:1.12,c:['8a1838>b82850>e06080','e8703a>fa9a60>fed0a0','e06a98>f49cbc>fdd8e6','f6e4a8>fdf4d0>fffce8','5a1a50>823070>b868a0'],
+ d(g,r,c){const N=9;for(let k=0;k<N;k++){const f=k/(N-1);g.ring(c[0],Math.round(lerp(17,7,f)),{L:lerp(1,.3,f),W:lerp(.155,.075,f),e:lerp(-.12,1.35,Math.pow(f,.9)),b:lerp(.35,.6,f),cup:1.05,m:.52,p:1.5,q:1.25,w0:.55,off:(k%2)*.5,rot:k*.11,r0:lerp(.12,.02,f),y:f*.13,ao:.42,jit:.03,nx:4,ny:7});}}},
+{name:'помпонный георгин',pl:'помпонные георгины',ins:'помпонным георгином',t:'a',sz:.78,c:['f6c0b0>fde0d4>fff4ec','c02848>e04868>f490a0','a05ab0>c488d0>e8c4ee','f8c040>fedc80>fff2c0'],
+ d(g,r,c){const n=150;g.ball('petal',c[0],0,0,0,.52,1);for(let i=0;i<n;i++){const p=Math.acos(1-(i+.5)/n*1.72),a=i*2.39996,d=V3(Math.sin(p)*Math.cos(a),Math.cos(p),Math.sin(p)*Math.sin(a)),s=lerp(.55,1,Math.min(1,p/1.1));g.at(d.clone().multiplyScalar(.5),d,.42*s,a,()=>g.petal(c[0],0,{L:.95,W:.44,e:1.05,b:.5,cup:1.5,m:.6,w0:.6,r0:-.12,ao:.35,nx:4,ny:4}));}}},
+{name:'хризантема',pl:'хризантемы',ins:'хризантемой',t:'ma',sz:1,c:['e8a020>fac848>fee898','f0ecd0>fdfcf0>ffffff','a03878>c860a0>ecaad0','8aa838>b4cc60>e0eca0'],
+ d(g,r,c){const N=10;for(let k=0;k<N;k++){const f=k/(N-1);g.ring(c[0],Math.round(lerp(24,8,f)),{L:lerp(1,.42,f),W:lerp(.075,.055,f),e:lerp(-.35,1.2,f),b:lerp(1,1.15,f),bp:1.6,cup:1.1,m:.6,p:1.9,q:1.8,w0:.6,off:(k%2)*.5,rot:k*.07,r0:.05,y:f*.12,ao:.45,jit:.09,nx:2,ny:7});}}},
+{name:'хризантема-паук',pl:'хризантемы-пауки',ins:'хризантемой-пауком',t:'m',rare:1,sz:1.15,c:['b8cc50>e0ec98>fcfde0','e8c0d8>f8e0ee>ffffff','d8a020>f4cc50>fff0b0','b03050>e06078>f8b8b0'],
+ d(g,r,c){for(let k=0;k<6;k++){const f=k/5;g.ring(c[0],Math.round(lerp(20,8,f)),{L:lerp(1.1,.45,f),W:.03,e:lerp(-.1,1.1,f),b:lerp(-.3,.3,f),b2:lerp(3.6,2.4,f),cup:1.3,m:.5,p:3,q:2,w0:.7,off:(k%2)*.5,r0:.05,y:f*.08,ao:.5,jit:.14,nx:2,ny:12});}}},
+{name:'астра',pl:'астры',ins:'астрой',t:'a',sz:.8,c:['6a58b8>9080d8>c4b8f4','c04a90>e078b4>f8b8d8','4a68c0>7a98e0>c0d4fa','f0ecf4>fdfbff>ffffff'],
+ d(g,r,c){for(let k=0;k<4;k++)g.ring(c[0],26-k*4,{L:1-k*.13,W:.055,e:-.05+k*.17,b:.12,cup:.4,m:.55,p:1.8,q:1.5,off:(k%2)*.5,r0:.16,ao:.55,jit:.08,nx:2,ny:5});g.disc(YEL,.2,.08,70,{s2:GOLDC});}},
+{name:'цинния',pl:'циннии',ins:'циннией',t:'a',sz:.82,c:['e03060>f8587c>fc98a8','f07020>fc9848>fecb90','c83898>e868b8>f8b0dc','90b028>b8d048>e0ec90'],
+ d(g,r,c){for(let k=0;k<6;k++)g.ring(c[0],15-k,{L:.98-k*.12,W:.135-k*.006,e:-.08+k*.1,b:-.08,cup:.35,m:.66,p:2.6,q:2.2,w0:.55,notch:.04,off:(k%2)*.5,rot:k*.09,r0:.12,y:k*.04,ao:.45,jit:.04,nx:3,ny:5});g.disc('7a2810>a84018>c86028',.2,.14,60,{y:.2,s2:GOLDC});g.ring(YEL,11,{role:'center',L:.1,W:.035,e:.5,r0:.17,y:.3,nx:2,ny:3});}},
+{name:'бархатцы',pl:'бархатцы',ins:'бархатцами',t:'a',sz:.7,c:['d85008>f88018>fcb040','f0a008>fcc828>fee878'],
+ d(g,r,c){g.spiral(c[0],54,{L:.88,W:.3,e:-.05,b:.6,b2:-.5,cup:.4,m:.75,p:3,q:2.4,w0:.25,r0:.06,ruf:.4,rf:2.6,notch:.06,ao:.4,nx:5,ny:5},{L:.52,W:.2,e:1.35,b:.3,cup:.6,m:.75,p:3,q:2.4,w0:.25,r0:.02,ruf:.45,rf:2.6,notch:.08,ao:.35,nx:4,ny:5});}},
+/* --- ромашковые --- */
+{name:'ромашка',pl:'ромашки',ins:'ромашкой',t:'a',sz:.72,c:['e8eae0>fcfcf6>ffffff'],
+ d(g,r,c){g.ring(c[0],21,{L:.8,W:.105,e:.08,b:-.2,cup:.3,fold:.15,m:.62,p:2.6,q:2,w0:.6,notch:.03,r0:.22,ao:.75,jit:.07,nx:3,ny:6});g.ring(c[0],13,{L:.76,W:.1,e:-.02,b:-.12,cup:.3,m:.62,p:2.6,q:2,w0:.6,r0:.2,off:.3,y:-.02,ao:.6,jit:.1,nx:3,ny:5});g.disc(YEL,.27,.15,120,{s2:GOLDC});g.sepals(9,.34,.06);}},
+{name:'гербера',pl:'герберы',ins:'герберой',t:'ma',sz:.92,c:['e83a50>fa6878>fca8a8','f87828>fea058>fed098','f070a0>fb9cc0>fed4e2','f8c828>fee070>fff2b8','e8e4d4>fdfbf2>ffffff'],
+ d(g,r,c){g.ring(c[0],26,{L:.8,W:.09,e:.04,b:-.12,cup:.4,m:.62,p:2.2,q:1.9,w0:.6,r0:.21,ao:.6,jit:.05,nx:3,ny:6});g.ring(c[0],22,{L:.68,W:.08,e:.14,b:-.05,cup:.4,m:.62,p:2.2,q:1.9,w0:.6,off:.4,r0:.19,y:.02,ao:.55,jit:.06,nx:3,ny:6});g.ring(c[0],30,{L:.24,W:.03,e:.6,b:-.4,cup:.6,r0:.16,y:.04,ao:.6,jit:.12,nx:2,ny:4});g.disc(DARK,.17,.07,80,{s2:'5a3a18>8a6428>c8a050'});}},
+{name:'подсолнух',pl:'подсолнухи',ins:'подсолнухом',t:'m',sz:1.18,c:['d87c04>f8b410>fed84c','b8501c>e08828>f8c048'],
+ d(g,r,c){g.ring(c[0],22,{L:.66,W:.13,e:.1,b:-.1,cup:.5,fold:.12,m:.42,p:1.5,q:1.15,w0:.55,r0:.38,ao:.6,jit:.1,nx:4,ny:7});g.ring(c[0],20,{L:.6,W:.125,e:.3,b:-.25,cup:.5,fold:.12,m:.42,p:1.5,q:1.15,w0:.55,off:.5,r0:.36,y:.02,ao:.6,jit:.12,nx:4,ny:7});g.disc('1c0e06>3a2010>5a3418',.43,.1,230,{s2:'5a3010>8a5418>c08428',at:.7});g.sepals(14,.8,.13,{e:-.12,b:.1});}},
+{name:'эхинацея',pl:'эхинацеи',ins:'эхинацеей',t:'a',sz:.85,c:['b0488c>d878b0>f0b0d4','f0a858>fcca88>fee8c4','e8ecd8>fcfdf4>ffffff'],
+ d(g,r,c){g.ring(c[0],15,{L:.82,W:.12,e:-.15,b:-.6,cup:.35,fold:.1,m:.6,p:2.2,q:1.9,w0:.55,notch:.05,r0:.26,ao:.6,jit:.07,nx:4,ny:7});g.disc('5a2008>a04010>e88828',.31,.27,140,{sq:2.1,s2:'7a3008>b85010>f09030'});}},
+{name:'рудбекия',pl:'рудбекии',ins:'рудбекией',t:'a',sz:.75,c:['e08808>fcb818>fed850'],
+ d(g,r,c){g.ring(c[0],14,{L:.8,W:.13,e:.02,b:-.3,cup:.3,fold:.14,m:.6,p:2,q:1.7,w0:.5,r0:.2,ao:.7,eye:'5a1c08>7a2c10>983c14',eyeT:.4,nx:4,ny:6});g.disc('180c08>30180c>4a2814',.22,.2,90,{sq:1.6});}},
+{name:'космея',pl:'космеи',ins:'космеей',t:'a',sz:.82,c:['d84a98>f080bc>fab8dc','f0e4ec>fffafd>ffffff','8a1848>b83068>e07098'],
+ d(g,r,c){g.ring(c[0],8,{L:.88,W:.31,e:.15,b:-.1,cup:.25,m:.76,p:4,q:3,w0:.18,ruf:.05,fr:.035,r0:.1,ao:.7,nx:7,ny:8});g.disc(YEL,.12,.06,46,{s2:GOLDC});}},
+{name:'василёк',pl:'васильки',ins:'васильком',t:'f',sz:.62,c:['2a48c0>4a70e8>88a8fc','a03890>c868b8>eaa8dc'],
+ d(g,r,c){for(let i=0;i<11;i++){const a=i*TAU/11,d=V3(Math.cos(a),.42+(i%2)*.2,Math.sin(a));g.at(V3(Math.cos(a)*.12,.05,Math.sin(a)*.12),d,1,0,()=>{g.ring(c[0],5,{L:.72,W:.1,e:1.35,b:-.95,bp:2,cup:.5,m:.66,p:1.4,q:1,w0:.35,r0:.02,ao:.5,jit:.1,nx:2,ny:6});});}g.stam(26,{L:.42,e:.9,c:'402878>6040a8>8868d0',ac:'302060>503890>7858c0',ar:.02});g.lathe('leaf',GRN,[[.03,-.42],[.15,-.3],[.17,-.12],[.11,.04]],10);}},
+/* --- чашевидные --- */
+{name:'тюльпан',pl:'тюльпаны',ins:'тюльпаном',t:'ma',sz:.72,deep:1.1,c:['d02038>ec3c50>f87070','f0a0b8>fbc8d4>fff0f0','f8c420>fee058>fff4a8','6a2a78>9048a0>c488cc','f0ecdc>fffef6>ffffff','e85a28>fc8a48>fed070'],
+ d(g,r,c){g.ring(c[0],3,{L:1.35,W:.52,e:.35,b:1.45,bp:.55,cup:1,m:.52,p:1.9,q:1.35,w0:.45,r0:.05,pt:.05,ao:.6,jit:.03,nx:8,ny:12});g.ring(c[0],3,{L:1.3,W:.5,e:.5,b:1.32,bp:.55,cup:1.05,m:.52,p:1.9,q:1.35,w0:.45,off:.5,r0:.03,pt:.05,ao:.5,jit:.03,nx:8,ny:12});g.stam(6,{L:.55,even:1,e:1.2,ac:DARK,ar:.045,long:1});}},
+{name:'попугайный тюльпан',pl:'попугайные тюльпаны',ins:'попугайным тюльпаном',t:'m',rare:1,sz:.95,c:['d03040>f0604c>f8c050','e87aa0>f8b8c8>c8dca0','4a1848>783070>b06898'],
+ d(g,r,c){[0,.5].forEach((o,k)=>g.ring(c[0],3,{L:1.25,W:.56,e:.25+k*.25,b:1.1-k*.1,bp:.6,b2:-.7,cup:.8,m:.58,p:2.2,q:1.7,w0:.4,off:o,r0:.05,ruf:.2,rf:3.4,fr:.09,rim:'5a8a30>88a840>c0c860',rimW:.86,ao:.5,nx:11,ny:13}));g.stam(6,{L:.5,even:1,e:1.2,ac:DARK,ar:.045,long:1});}},
+{name:'крокус',pl:'крокусы',ins:'крокусом',t:'f',sz:.5,c:['5a38a0>8a68cc>c0a8ec','e8a010>fcc83c>fee888','ece8f4>fbf9ff>a088d0'],
+ d(g,r,c){[0,.5].forEach((o,k)=>g.ring(c[0],3,{L:1.3,W:.36,e:.7+k*.15,b:.7,bp:.6,cup:.85,m:.6,p:2,q:1.5,w0:.3,off:o,r0:.03,ao:.55,nx:6,ny:10}));g.stam(3,{L:.75,even:1,e:1.3,ac:'d85808>f88018>fcb040',ar:.05,long:1});}},
+{name:'магнолия',pl:'магнолии',ins:'магнолией',t:'m',sz:1.1,c:['c85a90>f2b8d0>fff4f4','e8e0cc>fdf9ee>ffffff','8a2a60>b85a90>f0c0d8'],
+ d(g,r,c){[[0,.12,1.15,1],[.5,.5,1,.95],[.2,.85,.85,.8]].forEach(q=>g.ring(c[0],3+(q[0]===0?1:0),{L:q[3],W:.36*q[3]+.02,e:q[1],b:q[2],b2:-.25,cup:.95,m:.62,p:2,q:1.6,w0:.35,off:q[0],r0:.06,ao:.65,g:.75,nx:7,ny:11}));g.disc('6a8a38>98b058>c8d890',.1,.24,44,{sq:1.6});g.stam(30,{L:.18,e:.3,y:.02,r0:.1,c:'b04070>d07090>f0a8b8',ac:'c05878>e08898>f8c0c8',ar:.018});}},
+{name:'лотос',pl:'лотосы',ins:'лотосом',t:'m',rare:1,sz:1.2,c:['f8d8dc>fbb0c8>e85a90','f4f4e8>fffffa>f8e8f0'],
+ d(g,r,c){[[9,1,.3,.02,1.1],[9,.92,.29,.4,.9],[8,.8,.26,.72,.75],[6,.64,.2,1,.5]].forEach((q,k)=>g.ring(c[0],q[0],{L:q[1],W:q[2],e:q[3],b:q[4],cup:.95,fold:.04,m:.55,p:1.7,q:1.2,w0:.4,off:(k%2)*.5,r0:.13,ao:.75,pt:.03,nx:6,ny:10}));g.lathe('center','8aa030>b8c848>e0e080',[[.1,0],[.13,.12],[.19,.26],[.17,.29],[.001,.29]],16);for(let i=0;i<13;i++){const q=Math.sqrt((i+.5)/13)*.14,a=i*2.4;g.ball('center','5a7020>788c30>a0a848',Math.cos(a)*q,.3,Math.sin(a)*q,.018,0);}g.stam(60,{L:.26,e:.35,r0:.13,c:'f0c030>f8dc70>fff0b0',ac:'e8a818>fcc838>fee888',ar:.02});}},
+{name:'кувшинка',pl:'кувшинки',ins:'кувшинкой',t:'m',sz:1,c:['e8e8dc>fdfdf6>ffffff','d06aa8>f098c8>fdd4e8','5a70d0>88a0f0>c8d8ff'],
+ d(g,r,c){for(let k=0;k<5;k++)g.ring(c[0],9-Math.floor(k/2),{L:1-k*.12,W:.18-k*.014,e:.05+k*.26,b:.35,cup:.8,m:.5,p:1.6,q:1.15,w0:.5,off:(k%2)*.5,r0:.08,y:k*.02,ao:.6,nx:4,ny:8});g.stam(56,{L:.3,e:.55,r0:.08,b:.8,c:'f0a818>fcc838>fee070',ac:YEL,ar:.026});}},
+{name:'мак',pl:'маки',ins:'маком',t:'ma',sz:1,c:['c01810>ee3420>fc6a48','f08038>fcac68>fed8a8','f0a0a8>fcccd0>fff0ee','e8e4d8>fefcf4>ffffff'],
+ d(g,r,c){[0,.5].forEach((o,k)=>g.ring(c[0],2,{L:1,W:.78,e:.1+k*.12,b:.95-k*.1,cup:.62,m:.68,p:3,q:2.4,w0:.25,off:o,r0:.05,ruf:.14,rf:2.6,ao:.8,eye:'180810>28101a>401824',eyeT:.24,jit:.03,nx:11,ny:12}));g.lathe('center','5a7a30>88a050>b8c878',[[.06,0],[.12,.08],[.13,.2],[.15,.24],[.001,.26]],12);g.stam(56,{L:.34,e:.4,r0:.1,c:DARK,ac:'201018>38202c>583848',ar:.028});}},
+{name:'гималайский мак',pl:'гималайские маки',ins:'гималайским маком',t:'m',rare:1,sz:.98,c:['3a78d0>62a8f0>a8d8fc'],
+ d(g,r,c){g.ring(c[0],4,{L:1,W:.62,e:.1,b:.6,cup:.5,m:.66,p:2.6,q:2.2,w0:.25,r0:.05,ruf:.1,rf:2.6,ao:.65,nx:10,ny:11});g.stam(70,{L:.32,e:.35,r0:.08,c:'f0d890>f8ecb8>fff8e0',ac:'e89810>fcb828>fedc60',ar:.032});g.ball('center',GRNL,0,.16,0,.08,1,1.6);}},
+{name:'анемона',pl:'анемоны',ins:'анемоной',t:'ma',sz:.9,c:['e4e2ea>fbfaff>ffffff','b01038>d82c50>f07088','4830a8>7058d8>b0a0f8','c85098>ec80bc>fbc4e0'],
+ d(g,r,c){g.ring(c[0],6,{L:.98,W:.4,e:.08,b:.45,cup:.5,m:.6,p:2.3,q:2,w0:.4,r0:.07,ruf:.05,ao:.75,nx:7,ny:10});g.ring(c[0],5,{L:.88,W:.36,e:.24,b:.4,cup:.55,m:.6,p:2.3,q:2,w0:.4,off:.5,r0:.06,ruf:.05,ao:.6,nx:7,ny:9});g.disc('0c0810>1c1424>342840',.13,.13,70);g.stam(54,{L:.27,e:.25,r0:.12,y:.02,c:'181020>2a2034>403450',ac:'100a18>221a30>3c3050',ar:.022});}},
+{name:'морозник',pl:'морозники',ins:'морозником',t:'a',rare:1,sz:.8,c:['8a9a58>c8d0a0>f0f0e0','5a2040>8a4068>c890a8','c8b0b8>f0e0e4>d890a8'],
+ d(g,r,c){g.ring(c[0],5,{L:.95,W:.46,e:.22,b:.4,cup:.5,m:.55,p:2,q:1.6,w0:.45,r0:.05,ao:.75,rim:'7a2a50>a04a70>c878a0',rimW:.9,dots:9,dotc:'5a1838>7a2850>90385f',nx:7,ny:9});g.ring(GRNL,10,{role:'center',L:.15,W:.04,e:.5,cup:1.2,r0:.08,nx:2,ny:3});g.stam(48,{L:.26,e:.55,c:'c8d090>e0e4b0>f0f0d0',ac:'d8c050>ecd878>f8ecb0',ar:.022});}},
+/* --- звёзды и лилии --- */
+{name:'лилия',pl:'лилии',ins:'лилией',t:'m',sz:1.15,c:['f0c0d0>f078a8>fff0f4','d8e0b8>fdfdf4>ffffff','f8a018>fcc040>fee088'],
+ d(g,r,c){[0,.5].forEach((o,k)=>g.ring(c[0],3,{L:1.2,W:k?.29:.22,e:.8,b:-.5,b2:-1.1,cup:.45,fold:.08,m:.5,p:1.7,q:1.25,w0:.35,off:o,r0:.03,ruf:.08,rf:2.4,ao:.75,dots:12,dotc:'a02850>b83860>c85078',jit:.02,nx:7,ny:13}));g.stam(6,{L:.8,even:1,e:1,b:-.45,rot:.5,w:.013,c:'c8d890>e0eca8>f0f4c8',ac:'7a2a08>a84010>c86020',ar:.04,long:1});g.tube('stamen','b0c870>d0e090>e8f0b8',[V3(0,0,0),V3(.04,.5,.03),V3(.12,.92,.06)],.018,.014,5);g.ball('stamen','a03860>c05880>d880a0',.12,.94,.06,.045,1,.7);}},
+{name:'тигровая лилия',pl:'тигровые лилии',ins:'тигровой лилией',t:'m',rare:1,sz:1.02,c:['e05808>fa8018>fca848'],
+ d(g,r,c){[0,.5].forEach((o,k)=>g.ring(c[0],3,{L:1.3,W:k?.23:.19,e:.75,b:-1.9,b2:-1.3,cup:.4,fold:.08,m:.45,p:1.7,q:1.2,w0:.4,off:o,r0:.04,ao:.75,dots:22,dotc:'3a0c08>4a140c>5a1c10',jit:.02,nx:7,ny:14}));g.stam(6,{L:1,even:1,e:1.15,b:-.6,rot:.5,w:.013,c:'e88838>f8a858>fcc888',ac:'5a1808>7a2810>983c18',ar:.045,long:1});g.tube('stamen','e08030>f0a050>f8c080',[V3(0,0,0),V3(.05,.55,.04),V3(.16,1.05,.08)],.016,.014,5);}},
+{name:'глориоза',pl:'глориозы',ins:'глориозой',t:'m',rare:1,sz:.95,c:['f0c818>e83020>d01828'],
+ d(g,r,c){g.ring(c[0],6,{L:1.15,W:.11,e:.35,b:2.2,bp:.8,cup:.2,m:.5,p:1.6,q:1.2,w0:.4,r0:.1,ruf:.55,rf:4.2,rim:'e8b010>fccc30>fee468',rimW:.62,ao:.8,nx:6,ny:16});g.stam(6,{L:.8,even:1,e:-.1,b:-.25,rot:.5,w:.012,c:'a8c050>c8d870>e0e8a0',ac:'c88808>e8a818>f8c848',ar:.04,long:1});g.ball('center',GRNL,0,-.06,0,.1,1,1.4);}},
+{name:'альстромерия',pl:'альстромерии',ins:'альстромерией',t:'a',sz:.8,c:['e8708c>f8a0b0>fdd8dc','f0a838>fcc868>fee8b0','e8e4e0>fdfbf8>ffffff','a050a0>c880c4>ecc0e8'],
+ d(g,r,c){g.ring(c[0],3,{L:1,W:.32,e:.75,b:-.35,b2:-.4,cup:.5,m:.68,p:2.4,q:1.9,w0:.2,r0:.03,ao:.65,nx:6,ny:10});g.ring(c[0],3,{L:1.04,W:.18,e:.9,b:-.4,b2:-.5,cup:.5,m:.62,p:1.8,q:1.4,w0:.25,off:.5,r0:.03,ao:.65,eye:'f0c020>fcd850>fee888',eyeT:.55,dots:10,dotc:'5a1018>701820>882830',nx:5,ny:10});g.stam(6,{L:.62,even:1,e:1.1,b:-.3,ac:'6a4a50>88686c>a88c8c',ar:.03,long:1});}},
+{name:'амариллис',pl:'амариллисы',ins:'амариллисом',t:'m',sz:1.18,c:['a80c18>d82028>f05048','f0d8d8>fff4f0>ffffff','e07080>f8a8a8>fff0e8'],
+ d(g,r,c){[0,.5].forEach((o,k)=>g.ring(c[0],3,{L:1.15,W:k?.4:.34,e:.7,b:-.35,b2:-.5,cup:.5,fold:.06,m:.56,p:1.9,q:1.45,w0:.3,off:o,r0:.04,ruf:.05,ao:.6,stripe:'e8e0c8>fff8ec>ffffff',sw:.16,nx:9,ny:12}));g.stam(6,{L:.7,even:1,e:.95,b:-.4,rot:.5,w:.013,c:'e8b0a8>f8d0c8>fff0e8',ac:YEL,ar:.036,long:1});g.ball('center',GRNL,0,.05,0,.08,1);}},
+{name:'нарцисс',pl:'нарциссы',ins:'нарциссом',t:'a',sz:.82,c:['f0ecc8>fffdf0>ffffff|e86808>f89018>fcb840','f0b810>fcd838>fee878|e88c08>f8a818>fcc848'],
+ d(g,r,c){[0,.5].forEach((o,k)=>g.ring(c[0],3,{L:.96,W:.31,e:.08+k*.05,b:-.05,cup:.25,fold:.08,m:.5,p:1.7,q:1.3,w0:.5,off:o,r0:.04,ao:.75,pt:.03,nx:6,ny:8}));g.lathe('petal',c[1],[[.12,0],[.17,.12],[.2,.28],[.25,.4],[.32,.46]],30,(a,t)=>[1+.09*Math.sin(a*11)*t*t*t,.03*Math.sin(a*11)*t*t]);g.stam(6,{L:.3,even:1,e:1.35,ac:YEL,ar:.03,long:1});}},
+{name:'клематис',pl:'клематисы',ins:'клематисом',t:'a',sz:.95,c:['5a40a8>8468d0>b8a4ee','c04a88>e47cb0>f8c0dc','e4e4f0>fafaff>ffffff'],
+ d(g,r,c){g.ring(c[0],8,{L:.98,W:.27,e:.08,b:-.12,cup:.25,fold:.12,m:.52,p:1.7,q:1.2,w0:.4,r0:.06,ruf:.09,rf:2.2,stripe:'8a2a80>b050a0>d088c0',sw:.22,ao:.7,nx:7,ny:10});g.stam(44,{L:.26,e:.5,r0:.04,w:.013,c:'e8e4c0>f4f0d8>fffdf0',ac:'6a2848>904068>b8688c',ar:.02});}},
+{name:'плюмерия',pl:'плюмерии',ins:'плюмерией',t:'a',sz:.78,c:['f0b010>fef4d8>ffffff','f0a820>fbb0b8>f07098'],
+ d(g,r,c){g.ring(c[0],5,{L:1,W:.36,e:.45,b:-.35,b2:-.15,cup:.45,m:.58,p:2.2,q:1.8,w0:.25,tw:.42,roll:.05,r0:.01,ao:.85,g:.62,nx:8,ny:11,jit:.02});}},
+{name:'гибискус',pl:'гибискусы',ins:'гибискусом',t:'m',sz:1.15,c:['d82848>f45a70>fc98a0','f08028>fcae58>fedc98','f0c0d0>fce4ec>ffffff'],
+ d(g,r,c){g.ring(c[0],5,{L:1.02,W:.52,e:.4,b:-.2,b2:-.45,cup:.35,m:.7,p:2.8,q:2.2,w0:.18,tw:.14,r0:.03,ruf:.13,rf:2.8,ao:.75,eye:'600818>881028>a82040',eyeT:.34,nx:11,ny:12});g.tube('stamen','e89090>f8b0a8>fcd0c0',[V3(0,0,0),V3(.05,.45,.02),V3(.16,.92,.06)],.035,.02,6);for(let i=0;i<36;i++){const t=.45+.5*i/36,a=i*2.4;g.ball('stamen',YEL,lerp(0,.16,t*t)+Math.cos(a)*.075,.92*t,.06*t*t+Math.sin(a)*.075,.024,0);}for(let i=0;i<5;i++)g.ball('stamen','a01028>c82840>e05868',.16+Math.cos(i*1.257)*.05,.98,.06+Math.sin(i*1.257)*.05,.03,0);}},
+{name:'страстоцвет',pl:'страстоцветы',ins:'страстоцветом',t:'m',rare:1,sz:1.05,c:['d8dce8>f4f4fc>ffffff|2a1878>5a48b8>c8d0ff','8a48b0>b480d4>e4c8f4|180c40>4a2890>d8b0f0'],
+ d(g,r,c){g.ring(c[0],10,{L:.92,W:.17,e:.02,b:-.05,cup:.4,m:.5,p:2.2,q:1.8,w0:.6,r0:.1,ao:.75,nx:4,ny:7});const f=(n,r0,r1,y,w)=>{for(let i=0;i<n;i++){const a=i*TAU/n+r()*.04,p=[];for(let k=0;k<=4;k++){const t=k/4,R=lerp(r0,r1,t);p.push(V3(Math.cos(a+t*.12)*R,y+.05*Math.sin(t*3)+(r()-.5)*.02,Math.sin(a+t*.12)*R));}g.tube('petal',c[1],p,w,w*.5,3);}};f(70,.14,.68,.07,.011);f(44,.12,.36,.12,.012);g.tube('center',GRNL,[V3(0,0,0),V3(0,.34,0)],.05,.05,8);for(let i=0;i<5;i++){const a=i*TAU/5;g.tube('center',GRNL,[V3(0,.28,0),V3(Math.cos(a)*.16,.33,Math.sin(a)*.16),V3(Math.cos(a)*.27,.28,Math.sin(a)*.27)],.018,.014,4);g.at(V3(Math.cos(a)*.27,.27,Math.sin(a)*.27),V3(-Math.sin(a),0,Math.cos(a)),1,0,()=>g.ball('stamen',YEL,0,0,0,.04,0,2.2));}for(let i=0;i<3;i++){const a=i*TAU/3+.3;g.tube('stamen','6a1848>882860>a84880',[V3(0,.4,0),V3(Math.cos(a)*.14,.5,Math.sin(a)*.14),V3(Math.cos(a)*.26,.45,Math.sin(a)*.26)],.018,.014,4);g.ball('stamen','401030>602048>803868',Math.cos(a)*.27,.44,Math.sin(a)*.27,.04,0);}g.ball('center',GRNL,0,.4,0,.07,1,1.2);}},
+{name:'аквилегия',pl:'аквилегии',ins:'аквилегией',t:'a',sz:.82,c:['3a50b8>6880e0>a8b8f8|e8e8f4>fcfcff>ffffff','b83060>e06088>f8a8b8|f8d860>fef0a0>fffce0'],
+ d(g,r,c){g.ring(c[0],5,{L:1,W:.24,e:.2,b:-.1,cup:.35,m:.5,p:1.7,q:1.2,w0:.3,r0:.05,ao:.7,nx:5,ny:9});g.ring(c[1],5,{L:.58,W:.2,e:1.1,b:.2,cup:1,m:.66,p:2.8,q:2.2,w0:.55,off:.5,r0:.15,ao:.75,nx:6,ny:7});for(let i=0;i<5;i++){const a=(i+.5)*TAU/5;g.tube('petal',c[0],[V3(Math.cos(a)*.15,.02,Math.sin(a)*.15),V3(Math.cos(a)*.22,-.3,Math.sin(a)*.22),V3(Math.cos(a)*.24,-.58,Math.sin(a)*.24),V3(Math.cos(a)*.14,-.68,Math.sin(a)*.14)],.075,.02,6);}g.stam(34,{L:.62,e:1.25,ac:YEL,ar:.026});}},
+{name:'нигелла',pl:'нигеллы',ins:'нигеллой',t:'a',rare:1,sz:.82,c:['5a80d8>88b0f4>d0e4ff','e8ecf4>fcfeff>ffffff','d880b0>f4b0d0>fde4ee'],
+ d(g,r,c){for(let k=0;k<3;k++)g.ring(c[0],7,{L:.8-k*.1,W:.19,e:.05+k*.2,b:-.05,cup:.3,fold:.1,m:.48,p:1.6,q:1.1,w0:.25,off:k*.33,r0:.06,ao:.7,nx:4,ny:7});for(let i=0;i<26;i++){const a=i*TAU/26,p=[];for(let k=0;k<=4;k++){const t=k/4;p.push(V3(Math.cos(a+.25*Math.sin(t*4+i))*(.12+t*.86),-.04+.3*t*t*(i%2?1:.4),Math.sin(a+.25*Math.sin(t*4+i))*(.12+t*.86)));}g.tube('leaf','4a7a40>6a9a58>9cc088',p,.011,.004,3);}g.ball('center',GRNL,0,.12,0,.11,1,1.4);g.stam(5,{L:.4,even:1,e:1.2,b:-.7,ac:GRNL,ar:.015});g.stam(30,{L:.24,e:.4,r0:.08,c:'4a5090>6870b0>9098d0',ac:'303868>505890>7880b8',ar:.026});}},
+{name:'эдельвейс',pl:'эдельвейсы',ins:'эдельвейсом',t:'f',rare:1,sz:.66,c:['c8ccb8>eceee4>ffffff'],
+ d(g,r,c){g.ring(c[0],8,{L:.98,W:.14,e:.04,b:.02,cup:.3,fold:.08,m:.45,p:1.9,q:1.5,w0:.55,r0:.1,ao:.8,jit:.16,nx:4,ny:6});g.ring(c[0],7,{L:.66,W:.12,e:.14,cup:.3,fold:.08,m:.45,p:1.9,q:1.5,w0:.55,off:.5,r0:.08,y:.03,ao:.7,jit:.14,nx:4,ny:6});[[0,0]].concat([0,1,2,3,4,5].map(i=>[Math.cos(i*1.047)*.17,Math.sin(i*1.047)*.17])).forEach(q=>g.at(V3(q[0],.08,q[1]),Y,1,0,()=>g.disc('c8b048>e0cc70>f4e8a8',.085,.07,24)));}},
+/* --- необычные --- */
+{name:'ирис',pl:'ирисы',ins:'ирисом',t:'m',rare:1,sz:1.05,c:['3a2890>6050c8>a090f0','e0b820>f8dc58>fff4b0','8a3878>b868a8>e8b8dc','d8e0f4>f4f8ff>ffffff'],
+ d(g,r,c){g.ring(c[0],3,{L:1.15,W:.44,e:.5,b:-1.9,cup:-.35,m:.68,p:2.6,q:2.1,w0:.22,r0:.04,ruf:.12,rf:3,ao:.8,nx:9,ny:13});g.ring(c[0],3,{L:1.05,W:.42,e:.75,b:1.6,cup:.75,m:.62,p:2.5,q:2,w0:.2,off:.5,r0:.03,ruf:.12,rf:3,ao:.65,nx:9,ny:12});for(let i=0;i<3;i++){const a=i*TAU/3;for(let k=0;k<16;k++){const t=k/15;g.ball('stamen',YEL,Math.cos(a)*(.12+t*.42)+(r()-.5)*.04,.12+.16*Math.sin(t*2.4),Math.sin(a)*(.12+t*.42)+(r()-.5)*.04,.026,0,1.4);}}g.ring(c[0],3,{L:.48,W:.13,e:.75,b:-.5,cup:.8,r0:.04,m:.7,p:3,q:2,ao:.8,nx:4,ny:6});}},
+{name:'калла',pl:'каллы',ins:'каллой',t:'m',rare:1,sz:.72,deep:1.3,c:['b8c890>fcfcf2>ffffff','f0d8b0>f8b0b8>e86a90','5a1a40>8a3060>b05a88','f0a818>fcc838>fee480'],
+ d(g,r,c){const G=g.geo('petal',c[0]),S=stopsOf(g.ctx,'petal',spec(c[0])),nu=g.flat?8:30,nv=g.flat?5:16,o=G.n;for(let j=0;j<=nv;j++){const v=j/nv,tm=Math.PI*(1.12-.5*Math.pow(v,1.2));for(let i=0;i<=nu;i++){const s=i/nu*2-1,th=s*tm,bk=(1+Math.cos(th))/2,h=(.85+.75*Math.pow(bk,2.2))*v-.18*Math.pow(v,5)*(1-bk),R=(.06+.34*Math.pow(v,1.3)+.26*Math.pow(v,4))*(s>0?1:.93),cu=.2*Math.pow(v,6)*Math.pow(bk,5);grad3(S,Math.pow(v,.8),_c);_c.multiplyScalar(lerp(.7,1,sstep(0,.5,v)));g.put(G,Math.sin(th)*R,h,-Math.cos(th)*(R+cu)+.06*v,_c,i/nu,v);}}
+  for(let j=0;j<nv;j++)for(let i=0;i<nu;i++){const A=o+j*(nu+1)+i,B=A+nu+1;G.i.push(A,B,A+1,B,B+1,A+1);}g.tube('center',YEL,[V3(0,.1,0),V3(.01,.5,.02),V3(0,.86,.05)],.055,.035,8);g.ball('center',YEL,0,.86,.05,.036,1);}},
+{name:'антуриум',pl:'антуриумы',ins:'антуриумом',t:'m',rare:1,sz:.95,c:['b00818>e01c28>f85048','f0a0a8>fcc8c8>fff0ec','e4e8d4>fcfef4>ffffff'],
+ d(g,r,c){const G=g.geo('petal',c[0]),S=stopsOf(g.ctx,'petal',spec(c[0])),nu=g.flat?10:36,nv=g.flat?3:9,o=G.n;for(let j=0;j<=nv;j++)for(let i=0;i<=nu;i++){const v=j/nv,a=i/nu*TAU,sn=Math.sin(a/2),R=(.5+.42*Math.pow(Math.abs(Math.cos(a/2)),1)*0+.32*Math.pow((1+Math.cos(a))/2,3)-.36*Math.pow((1-Math.cos(a))/2,14)+.18*Math.pow(sn,2))*v,x=Math.cos(a)*R*1.12+.12*v,z=Math.sin(a)*R*1.05;grad3(S,v,_c);_c.multiplyScalar(.82+.18*Math.abs(Math.sin(a*7))*v+.05);g.put(G,x,.1*v*v-.16*Math.pow(v,3)*(1+Math.cos(a))/2+.018*Math.sin(a*7)*v,z,_c,Math.sin(a)*v*.5+.5,Math.cos(a)*v*.5+.5);}
+  for(let j=0;j<nv;j++)for(let i=0;i<nu;i++){const A=o+j*(nu+1)+i,B=A+nu+1;G.i.push(A,A+1,B,B,A+1,B+1);}const p=[V3(0,0,0),V3(.08,.3,0),V3(.22,.62,0)];g.tube('center','e8c060>f4dc88>fff4c0',p,.06,.035,8);for(let i=0;i<70;i++){const t=i/70,a=i*2.4;g.ball('center','e0b048>f0d078>fcecb0',.22*t*t+.06*t+Math.cos(a)*lerp(.06,.036,t),.62*t+.02,Math.sin(a)*lerp(.06,.036,t),.015,0);}}},
+{name:'орхидея',pl:'орхидеи',ins:'орхидеей',t:'m',rare:1,sz:1,c:['e8b8d8>f8dcee>ffffff|a81868>d03888>f078b0','b04aa0>d880c8>f0b8e4|5a1048>882070>c050a0','e8e8dc>fdfdf8>ffffff|e0a010>f8c830>c83058','e0c840>f4e480>fcf8c8|a02828>c84840>e88058'],
+ d(g,r,c){const H=Math.PI/2;g.ring(c[0],0,{ang:[-H],L:.92,W:.3,e:.05,b:-.1,cup:.25,m:.56,p:2.1,q:1.7,w0:.35,r0:.03,ao:.8,nx:7,ny:9});g.ring(c[0],0,{ang:[H-.85,H+.85],L:.9,W:.28,e:-.03,b:-.08,cup:.25,m:.56,p:2.1,q:1.7,w0:.35,r0:.03,ao:.8,nx:7,ny:9});g.ring(c[0],0,{ang:[-.22,Math.PI+.22],L:.98,W:.54,e:.12,b:-.2,cup:.25,m:.62,p:2.6,q:2.2,w0:.14,r0:.02,y:.03,ruf:.04,ao:.8,jit:.01,nx:11,ny:11});
+  g.ring(c[1],0,{ang:[H],L:.46,W:.17,e:.75,b:-1.1,cup:.8,m:.45,p:1.5,q:1.1,w0:.5,r0:.05,y:.03,ao:.7,nx:7,ny:9});g.ring(c[1],0,{ang:[H-1.15,H+1.15],L:.32,W:.15,e:.9,b:.4,cup:.9,m:.6,w0:.4,r0:.05,y:.03,ao:.7,nx:5,ny:7});g.ball('center','f0e8f0>fcf8fc>ffffff',0,.14,-.02,.06,1,1.5);g.ball('center',YEL,0,.08,.08,.05,1,.7);for(const s of[-1,1])g.tube('petal',c[1],[V3(s*.03,.12,.5),V3(s*.08,.2,.54),V3(s*.05,.28,.5)],.01,.004,3);}},
+{name:'каттлея',pl:'каттлеи',ins:'каттлеей',t:'m',rare:1,sz:1.15,c:['c078c8>e0a8e4>f8dcf8|f0a818>b81878>e85ab0','f0e8f0>fffcff>ffffff|f0c030>9030a0>d880d0'],
+ d(g,r,c){const H=Math.PI/2;g.ring(c[0],0,{ang:[-H,H-.75,H+.75],L:1.02,W:.19,e:.05,b:-.12,cup:.3,m:.5,p:1.8,q:1.4,w0:.4,r0:.03,ao:.8,nx:5,ny:9});g.ring(c[0],0,{ang:[-.35,Math.PI+.35],L:1.02,W:.5,e:.15,b:-.15,b2:-.4,cup:.2,m:.6,p:2.3,q:1.9,w0:.18,r0:.02,y:.02,ruf:.17,rf:3.2,ao:.8,jit:.01,nx:11,ny:13});g.ring(c[1],0,{ang:[H],L:.95,W:.42,e:.9,b:-1.3,b2:-.5,cup:1.1,cupT:.2,m:.7,p:2.6,q:2.1,w0:.45,r0:.02,y:.02,ruf:.26,rf:3.6,ao:.8,nx:13,ny:14});g.ball('center','f0e0f0>fff4ff>ffffff',0,.18,.04,.06,1,1.7);}},
+{name:'венерин башмачок',pl:'венерины башмачки',ins:'венериным башмачком',t:'m',rare:1,sz:1,c:['a8b850>e8e8c0>c0c868|a03048>c85868>f0a8a0','6a2838>a05060>d8a0a0|c89818>f0c840>fce890'],
+ d(g,r,c){const H=Math.PI/2;g.ring(c[0],0,{ang:[-H],L:1,W:.4,e:.12,b:.1,cup:.3,m:.55,p:2,q:1.5,w0:.5,r0:.03,stripe:'6a7828>88983c>a0b050',sw:.12,ao:.8,nx:7,ny:9});g.ring(c[0],0,{ang:[.12,Math.PI-.12],L:1.05,W:.13,e:.05,b:-.25,tw:1.1,cup:.3,m:.5,p:1.8,q:1.3,w0:.6,r0:.05,ruf:.2,rf:4,ao:.8,nx:5,ny:12});g.ring(c[0],0,{ang:[H],L:.8,W:.28,e:-.15,cup:.3,m:.5,p:2,q:1.5,w0:.5,r0:.03,y:-.06,nx:5,ny:7});
+  g.at(V3(0,.12,.06),V3(0,.45,1),1,0,()=>g.lathe('petal',c[1],[[.16,-.02],[.24,.02],[.23,.1],[.27,.26],[.29,.44],[.25,.62],[.14,.72],[.001,.75]],22,(a,t)=>[1+.1*(1-t)*Math.cos(a),0]));g.ball('center',YEL,0,.15,0,.09,1,.8);}},
+{name:'стрелиция',pl:'стрелиции',ins:'стрелицией',t:'m',rare:1,sz:1,c:['e85008>fc8c10>feb838|1838b0>3058e0>6890ff'],
+ d(g,r,c){g.ring('3a6838>5a8050>c05068',0,{role:'leaf',ang:[0],L:1.1,W:.15,e:.05,b:.2,cup:1.7,m:.28,p:1.3,q:1,w0:.7,r0:-.18,y:-.05,ao:.8,nx:7,ny:10});[[0,.95,1.35],[.35,.9,1.05],[-.35,.9,1.05],[.1,.8,.75],[-.12,1,1.6]].forEach(q=>g.ring(c[0],0,{ang:[q[0]],L:q[1],W:.115,e:q[2],b:-.2,cup:.75,fold:.05,m:.38,p:1.4,q:1,w0:.4,r0:.02,y:.05,ao:.75,jit:.02,nx:4,ny:9}));g.ring(c[1],0,{ang:[.05],L:.85,W:.075,e:.55,cup:1,m:.7,p:1.3,q:1,w0:.4,r0:.05,y:.06,nx:4,ny:8});g.ring(c[1],0,{ang:[.4,-.3],L:.3,W:.06,e:.9,cup:1,r0:.05,y:.06,nx:3,ny:5});}},
+{name:'протея',pl:'протеи',ins:'протеей',t:'m',rare:1,sz:1.15,c:['b8506a>e8909c>fbd4cc','a04858>d8707c>f4b0a4','d8d0a8>f0ecd0>fdfaea'],
+ d(g,r,c){for(let k=0;k<5;k++){const f=k/4;g.ring(c[0],14,{L:lerp(.62,1.02,f),W:.13,e:lerp(.35,1.0,f),b:lerp(.55,.25,f),cup:.7,fold:.05,m:.5,p:1.7,q:1.2,w0:.65,off:(k%2)*.5,r0:lerp(.36,.3,f),y:lerp(-.14,.02,f),ao:.55,rim:'e8dcd8>f8f0ec>ffffff',rimW:.84,jit:.04,nx:5,ny:8});}for(let i=0;i<120;i++){const q=Math.sqrt((i+.5)/120),a=i*2.39996,R=.3*q,h=lerp(.78,.42,q*q);g.tube('center','c89098>f0ccc8>fff8f4',[V3(Math.cos(a)*R,0,Math.sin(a)*R),V3(Math.cos(a)*R*1.05,h*.6,Math.sin(a)*R*1.05),V3(Math.cos(a)*R*.62,h,Math.sin(a)*R*.62)],.022,.012,3);}}},
+{name:'леукоспермум',pl:'леукоспермумы',ins:'леукоспермумом',t:'m',rare:1,sz:1,c:['d82c10>f86820>fcb040|e8a020>fcc840>fee890','e88810>fcb028>fedc68|d83828>f05840>f89070'],
+ d(g,r,c){for(let i=0;i<130;i++){const pl=Math.acos(1-(i+.5)/130*1.25),a=i*2.39996,d=V3(Math.sin(pl)*Math.cos(a),Math.cos(pl),Math.sin(pl)*Math.sin(a)),p=[];for(let k=0;k<=5;k++){const t=k/5,b=d.clone().multiplyScalar(.2+.72*t);b.y+=.32*Math.sin(t*2.6)*Math.sin(pl);p.push(b);}g.tube('petal',c[0],p,.014,.011,3);const e=p[5];g.ball('petal',c[1],e.x,e.y,e.z,.034,0,1.2);}g.ball('center','a83818>d86030>f09850',0,.02,0,.34,1);for(let i=0;i<60;i++){const pl=Math.acos(1-(i+.5)/60*1.1),a=i*2.4;g.at(V3(Math.sin(pl)*Math.cos(a),Math.cos(pl),Math.sin(pl)*Math.sin(a)).multiplyScalar(.3),V3(Math.sin(pl)*Math.cos(a),Math.cos(pl),Math.sin(pl)*Math.sin(a)),1,a,()=>g.petal(c[1],0,{L:.24,W:.025,e:.8,b:2.6,cup:.6,nx:2,ny:5}));}}},
+{name:'такка',pl:'такки',ins:'таккой',t:'m',rare:1,sz:1.1,c:['281428>4a2848>785078'],
+ d(g,r,c){const H=Math.PI/2;g.ring(c[0],0,{ang:[-H-.42,-H+.42],L:1.05,W:.44,e:.35,b:-.1,b2:-.3,cup:.3,fold:.1,m:.48,p:1.7,q:1.2,w0:.35,r0:.02,ruf:.06,ao:.85,nx:8,ny:11});g.ring(c[0],0,{ang:[-.1,Math.PI+.1],L:.62,W:.24,e:.1,cup:.3,m:.45,p:1.6,q:1.1,w0:.4,r0:.02,nx:5,ny:7});for(let i=0;i<9;i++)g.at(V3(Math.cos(i*2.4)*.05*Math.sqrt(i),.12,.12+Math.sin(i*2.4)*.05*Math.sqrt(i)),V3(Math.cos(i*2.4)*.7,.8,.5+Math.sin(i*2.4)*.7),.3,i,()=>{g.ring('3a1c38>603858>90688a',5,{L:.7,W:.26,e:.3,b:-.4,cup:.4,p:1.7,q:1.3,r0:.05,nx:3,ny:5});g.ball('stamen','8a8a50>b0b078>d8d8a8',0,.1,0,.14,0);});for(let i=0;i<14;i++){const a=H+(i-6.5)*.17,p=[];for(let k=0;k<=7;k++){const t=k/7;p.push(V3(Math.cos(a)*t*1.05,.16*Math.sin(t*3)-.75*t*t*(.6+.4*(i%3)/2),.1+Math.sin(a)*t*.62));}g.tube('stamen','5a3a50>7a5a70>a08898',p,.009,.004,3);}}},
+{name:'чертополох',pl:'чертополохи',ins:'чертополохом',t:'a',rare:1,sz:.78,c:['4a58b8>7088d8>a8bcf4','a04898>c870c0>eab0e4'],
+ d(g,r,c){for(let k=0;k<2;k++)g.ring('5a70a0>8498c0>c0d0e8',11,{role:'leaf',L:1-k*.2,W:.085,e:.02+k*.25,b:.12,fold:.25,cup:.2,m:.4,p:1.3,q:1,w0:.6,fr:.02,off:k*.5,r0:.16,ao:.7,nx:4,ny:8});for(let i=0;i<150;i++){const q=(i+.5)/150,pl=Math.acos(1-q*1.45),a=i*2.39996,d=V3(Math.sin(pl)*Math.cos(a),Math.cos(pl)*1.45,Math.sin(pl)*Math.sin(a)),b=d.clone().multiplyScalar(.2).add(V3(0,.12,0));g.tube('center',c[0],[b,b.clone().addScaledVector(d,.11)],.02,.006,3);}g.ball('center',c[0],0,.14,0,.24,1,1.4);}},
+{name:'скабиоза',pl:'скабиозы',ins:'скабиозой',t:'a',sz:.78,c:['7088d0>a0b4ec>d8e4fe','c86aa0>e8a0c8>fcdcec','e4e4ec>fcfcff>ffffff'],
+ d(g,r,c){g.ring(c[0],10,{L:.84,W:.23,e:.06,b:-.05,cup:.2,m:.7,p:3,q:2.4,w0:.3,ruf:.24,rf:3,fr:.05,r0:.16,ao:.7,nx:7,ny:8});g.ring(c[0],9,{L:.58,W:.17,e:.25,cup:.3,m:.7,p:3,q:2.4,w0:.3,ruf:.25,rf:3,off:.5,r0:.14,y:.03,ao:.6,nx:5,ny:6});for(let i=0;i<34;i++){const q=Math.sqrt((i+.5)/34),a=i*2.4;g.at(V3(Math.cos(a)*q*.24,.12*(1-q*q)+.04,Math.sin(a)*q*.24),V3(Math.cos(a)*q,1.2,Math.sin(a)*q),.1,a,()=>g.ring(c[0],5,{L:.8,W:.3,e:.7,cup:.5,nx:2,ny:3}));g.ball('stamen','c8c8d0>e8e8f0>ffffff',Math.cos(a)*q*.3,.2*(1-q*q)+.14,Math.sin(a)*q*.3,.014,0);}}},
+{name:'астранция',pl:'астранции',ins:'астранцией',t:'f',rare:1,sz:.6,c:['c0c8a8>f0ecec>d890a8','8a2848>b85070>e0a0b0'],
+ d(g,r,c){g.ring(c[0],15,{L:.82,W:.13,e:.18,b:.08,cup:.3,fold:.08,m:.5,p:1.5,q:1.1,w0:.4,r0:.12,ao:.75,rim:'5a8048>78a060>98b880',rimW:.93,nx:4,ny:7});for(let i=0;i<30;i++){const pl=Math.acos(1-(i+.5)/30),a=i*2.4,d=V3(Math.sin(pl)*Math.cos(a),Math.cos(pl),Math.sin(pl)*Math.sin(a));g.tube('stem','90a868>b0c488>d8e0b8',[V3(0,0,0),d.clone().multiplyScalar(.36)],.007,.006,3);g.at(d.clone().multiplyScalar(.37),d,.075,a,()=>g.ring(c[0],5,{L:.8,W:.32,e:.6,cup:.5,nx:2,ny:3}));}}},
+{name:'фуксия',pl:'фуксии',ins:'фуксией',t:'a',sz:.8,c:['c01048>e83070>f87098|4a1888>7038b8>a878e0','e8a0b8>fcd0dc>fff0f4|c82878>e85aa0>f8a0cc'],
+ d(g,r,c){for(let i=0;i<4;i++){const a=i*TAU/4+.4,R=i?.46:0,p=V3(Math.cos(a)*R,.52-(i?.1:0),Math.sin(a)*R);g.tube('stem','7a3040>9a4850>b86a68',[V3(0,-.1,0),V3(Math.cos(a)*R*.5,.62,Math.sin(a)*R*.5),p],.016,.01,4);g.at(p,V3(Math.cos(a)*.25*(i?1:0),-1,Math.sin(a)*.25*(i?1:0)),.62,i,()=>{g.lathe('petal',c[0],[[.04,0],[.08,.06],[.06,.16],[.09,.34]],8);g.ring(c[0],4,{L:.62,W:.13,e:.85,b:-1.6,cup:.5,m:.4,p:1.4,q:1,w0:.7,r0:.08,y:.32,nx:4,ny:8});g.ring(c[1],5,{L:.45,W:.24,e:1.2,b:.4,cup:1,m:.68,p:2.6,q:2.2,w0:.4,r0:.05,y:.32,nx:5,ny:6});g.stam(7,{L:.72,e:1.45,y:.34,c:c[0],ac:'e8a0b0>f8c8d0>ffe8e8',ar:.026});});}}},
+{name:'разбитое сердце',pl:'разбитые сердца',ins:'разбитым сердцем',t:'a',rare:1,sz:.95,c:['d02868>f05a90>fca0c0|f0e8ec>fffafc>ffffff'],
+ d(g,r,c){const p=[];for(let k=0;k<=8;k++){const t=k/8;p.push(V3(lerp(-.75,.9,t),.75*Math.sin(t*2.5)+.05,.12*Math.sin(t*5)));}g.tube('stem','9a5048>a86858>b88870',p,.02,.008,5);for(let i=1;i<=8;i++){const q=p[i],s=lerp(.4,.2,i/8);g.tube('stem','9a5048>a86858>b88870',[q,q.clone().add(V3(0,-.1,0))],.007,.006,3);g.in(new T3.Matrix4().compose(q.clone().add(V3(0,-.1,0)),new T3.Quaternion().setFromEuler(new T3.Euler(0,i*.9,0)),V3(s,s,s)),()=>{const G=g.geo('petal',c[0]),S=stopsOf(g.ctx,'petal',spec(c[0])),nu=g.flat?6:14,nv=g.flat?4:9,o=G.n;for(let j=0;j<=nv;j++)for(let k=0;k<=nu;k++){const a=k/nu*TAU,v=j/nv,b=v*Math.PI,x=Math.sin(b)*Math.cos(a),z=Math.sin(b)*Math.sin(a),y=Math.cos(b),hx=x*(.62+.12*y),hy=-.55+y*.55+.26*Math.abs(x)*(y>-.2?1:0)-.1;grad3(S,v,_c);g.put(G,hx,hy,z*.32,_c,k/nu,v);}for(let j=0;j<nv;j++)for(let k=0;k<nu;k++){const A=o+j*(nu+1)+k,B=A+nu+1;G.i.push(A,B,A+1,B,B+1,A+1);}
+    for(const sd of[-1,1])g.tube('petal',c[0],[V3(sd*.06,-1.05,0),V3(sd*.2,-1.28,0),V3(sd*.36,-1.18,0)],.09,.03,5);g.ball('petal',c[1],0,-1.3,0,.12,1,2);});}}},
+{name:'хлопок',pl:'коробочки хлопка',ins:'хлопком',t:'f',rare:1,sz:.62,c:['e4e0d8>fcfaf6>ffffff'],
+ d(g,r,c){for(let i=0;i<5;i++){const a=i*TAU/5;for(let k=0;k<6;k++)g.ball('petal',c[0],Math.cos(a)*(.3+.1*Math.sin(k*2))+(r()-.5)*.2,.18+(r()-.5)*.26,Math.sin(a)*(.3+.1*Math.sin(k*2))+(r()-.5)*.2,.2+r()*.09,1);}for(let k=0;k<4;k++)g.ball('petal',c[0],(r()-.5)*.24,.36,(r()-.5)*.24,.24,1);g.ring(BRN,5,{role:'stem',L:.92,W:.17,e:-.15,b:.75,cup:.7,m:.45,p:1.4,q:1,w0:.6,off:.5,r0:.05,y:-.05,ao:.7,nx:4,ny:7});}},
+{name:'физалис',pl:'фонарики физалиса',ins:'физалисом',t:'f',sz:.62,c:['d03808>f46818>fca050'],
+ d(g,r,c){[[0,.1,0,.62],[.48,-.1,.2,.5],[-.42,-.05,.32,.48],[.02,-.12,-.5,.5]].forEach((q,i)=>{g.at(V3(q[0],q[1]+.55,q[2]),V3((r()-.5)*.3,-1,(r()-.5)*.3),q[3],i,()=>g.lathe('petal',c[0],[[.02,0],[.3,.06],[.52,.28],[.55,.55],[.4,.86],[.16,1.1],[.01,1.28]],25,(a,t)=>[1+.12*Math.cos(a*5)*Math.sin(t*3),0]));g.tube('stem',GRN,[V3(0,-.3,0),V3(q[0]*.6,q[1]+.6,q[2]*.6),V3(q[0],q[1]+.56,q[2])],.018,.012,4);});}},
+/* --- соцветия --- */
+{name:'гортензия',pl:'гортензии',ins:'гортензией',t:'ma',sz:1.05,c:['5a78d0>8cacf0>ccdefe','d878a8>f4a8c8>fde0ea','e0e8c8>f8fcec>ffffff','8a68c0>b498e0>e0d0f8'],
+ d(g,r,c){g.dome(58,.72,1.75,.2,()=>{g.ring(c[0],4,{L:1.05,W:.62,e:.12,b:.05,cup:.2,m:.55,p:2.4,q:1.9,w0:.3,r0:.04,ao:.65,nx:3,ny:4,jit:.06});g.ball('center','c8d090>e8ecc0>fcfce8',0,.08,0,.13,0);});g.ball('leaf',GRN,0,-.2,0,.6,1,.8);}},
+{name:'сирень',pl:'сирень',ins:'сиренью',t:'a',sz:.85,deep:1.2,c:['8a68c0>b498e4>dccaf8','c060a8>e090cc>f8ccec','e8e8f0>fdfdff>ffffff'],
+ d(g,r,c){for(let i=0;i<78;i++){const t=(i+.5)/78,a=i*2.39996,y=lerp(-.35,1.05,t),R=.62*Math.pow(1-t,.75)*(.75+r()*.35)+.03,d=V3(Math.cos(a),.35+t,Math.sin(a));g.at(V3(Math.cos(a)*R,y,Math.sin(a)*R),d,.15*(1-t*.25),r()*6,()=>{g.ring(c[0],4,{L:1,W:.42,e:.25,b:-.2,cup:.5,m:.55,p:2,q:1.6,w0:.5,r0:.08,ao:.6,nx:2,ny:4});});}g.tube('stem',GRN,[V3(0,-.5,0),V3(0,.9,0)],.04,.015,5);g.ball('petal',c[0],0,.0,0,.36,1,1.3);}},
+{name:'сакура',pl:'ветки сакуры',ins:'сакурой',t:'af',sz:.92,c:['f0a0b8>fcd0dc>fff4f6'],
+ d(g,r,c){const br=[];for(let i=0;i<5;i++){const a=i*TAU/5+.3,p=[V3(0,-.3,0),V3(Math.cos(a)*.3,.05,Math.sin(a)*.3),V3(Math.cos(a+.2)*.62,.24,Math.sin(a+.2)*.62),V3(Math.cos(a+.1)*.88,.3+.1*(i%2),Math.sin(a+.1)*.88)];g.tube('stem',BRN,p,.035,.012,5);br.push(p);}for(let i=0;i<19;i++){const p=br[i%5],t=.25+r()*.75,q=p[1].clone().lerp(p[3],t).add(V3((r()-.5)*.3,.08+r()*.18,(r()-.5)*.3));if(i<3)q.set((r()-.5)*.4,.3,(r()-.5)*.4);g.at(q,V3(q.x*1.2+(r()-.5)*.6,.9,q.z*1.2+(r()-.5)*.6),.24+r()*.05,r()*6,()=>{g.ring(c[0],5,{L:.95,W:.44,e:.3,b:-.05,cup:.4,m:.62,p:2.6,q:2.2,w0:.2,notch:.13,r0:.05,ao:.75,eye:'c84070>e06a90>f090b0',eyeT:.22,nx:5,ny:6});g.stam(6,{L:.42,e:.7,c:'f0b0c0>f8d0d8>fff0f0',ac:YEL,ar:.05,w:.016});});}for(let i=0;i<7;i++){const p=br[i%5][2];g.ball('petal','c04878>e07098>f8a8c0',p.x+(r()-.5)*.4,p.y+.05+r()*.2,p.z+(r()-.5)*.4,.055,1,1.4);}}},
+{name:'незабудка',pl:'незабудки',ins:'незабудками',t:'f',sz:.62,c:['4080e0>70b0fa>b8dcff','d880b8>f4b0d8>fde4f0'],
+ d(g,r,c){g.dome(24,.7,1.35,.27,()=>{g.ring(c[0],5,{L:.95,W:.46,e:.08,cup:.15,m:.58,p:2.4,q:2.1,w0:.45,r0:.06,ao:.8,eye:'fcfcf0>ffffff>ffffff',eyeT:.18,nx:3,ny:5});g.ball('center',YEL,0,.05,0,.15,0,.6);});}},
+{name:'аллиум',pl:'аллиумы',ins:'аллиумом',t:'a',sz:.9,c:['7a3aa0>a468cc>d4aaf0','e8e8ec>fcfcff>ffffff'],
+ d(g,r,c){for(let i=0;i<110;i++){const pl=Math.acos(1-(i+.5)/110*1.86),a=i*2.39996,d=V3(Math.sin(pl)*Math.cos(a),Math.cos(pl),Math.sin(pl)*Math.sin(a));g.tube('stem','6a7a58>8a7a98>a888c0',[d.clone().multiplyScalar(.12),d.clone().multiplyScalar(.84)],.006,.005,3);g.at(d.clone().multiplyScalar(.86),d,.15,a,()=>{g.ring(c[0],6,{L:.95,W:.17,e:.3,b:-.1,cup:.3,m:.45,p:1.5,q:1.1,r0:.05,ao:.75,nx:2,ny:3});g.ball('center',GRNL,0,.1,0,.14,0);});}}},
+{name:'агапантус',pl:'агапантусы',ins:'агапантусом',t:'a',sz:.95,c:['3a50c0>6484e8>a4bcfc','e8ecf4>fcfeff>ffffff'],
+ d(g,r,c){for(let i=0;i<26;i++){const pl=Math.acos(1-(i+.5)/26*1.05),a=i*2.39996,d=V3(Math.sin(pl)*Math.cos(a),Math.cos(pl),Math.sin(pl)*Math.sin(a));g.tube('stem',GRN,[V3(0,-.15,0),d.clone().multiplyScalar(.6)],.012,.01,3);g.at(d.clone().multiplyScalar(.56),d,.42,a,()=>{g.ring(c[0],6,{L:.95,W:.16,e:1.15,b:-.65,bp:1.6,cup:.4,m:.6,p:1.9,q:1.6,w0:.45,r0:.04,ao:.65,stripe:'1c2c90>2c44b8>4868d8',sw:.22,nx:3,ny:7});});}}},
+{name:'мимоза',pl:'мимоза',ins:'мимозой',t:'f',sz:.8,c:['e0a008>fccc20>fee868'],
+ d(g,r,c){for(let b=0;b<6;b++){const a=b*TAU/6+.2,p=[V3(0,-.35,0),V3(Math.cos(a)*.35,.1,Math.sin(a)*.35),V3(Math.cos(a)*.9,.36+.14*(b%2),Math.sin(a)*.9)];g.tube('stem',GRN,p,.02,.008,4);for(let i=0;i<12;i++){const t=(i+1)/12,q=t<.5?p[0].clone().lerp(p[1],t*2):p[1].clone().lerp(p[2],t*2-1);const x=q.x+(r()-.5)*.28,y=q.y+.1+(r()-.5)*.24,z=q.z+(r()-.5)*.28,R=.065+r()*.025;g.ball('petal',c[0],x,y,z,R,1);for(let k=0;k<4;k++){const u=r()*TAU,v=Math.acos(1-r()*2);g.ball('petal',c[0],x+Math.sin(v)*Math.cos(u)*R,y+Math.cos(v)*R,z+Math.sin(v)*Math.sin(u)*R,.014,0);}}}}},
+{name:'ландыш',pl:'ландыши',ins:'ландышами',t:'f',sz:.72,c:['e4ead4>fdfef8>ffffff'],
+ d(g,r,c){for(let b=0;b<4;b++){const a=b*TAU/4+.5,p=[];for(let k=0;k<=6;k++){const t=k/6;p.push(V3(Math.cos(a)*(t*.85),-.3+1.1*Math.sin(t*1.9),Math.sin(a)*(t*.85)));}g.tube('stem','4a7a38>6a9a50>98c078',p,.018,.008,4);for(let i=1;i<=6;i++){const q=p[i],sd=(i%2?1:-1)*.07,o=V3(-Math.sin(a)*sd,-.1,Math.cos(a)*sd);g.tube('stem','4a7a38>6a9a50>98c078',[q,q.clone().add(o.clone().multiplyScalar(.9))],.006,.005,3);g.at(q.clone().add(o),V3(0,-1,0),.3*(1-i*.06),0,()=>g.lathe('petal',c[0],[[.04,0],[.26,.06],[.38,.24],[.36,.42],[.42,.54]],12,(u,t)=>[1+(t>.9?.14*Math.cos(u*6):0),0]));}}}},
+/* --- колоски --- */
+{name:'лаванда',pl:'лаванда',ins:'лавандой',t:'s',sz:.85,c:['5a48a8>8470d0>b8a8f0'],
+ d(g,r,c){for(let w=0;w<9;w++){const y=.1+w*.145+(w>7?.05:0),k=1-w*.045;for(let i=0;i<8;i++){const a=i*TAU/8+w*.4;g.at(V3(Math.cos(a)*.075*k,y,Math.sin(a)*.075*k),V3(Math.cos(a),1.1,Math.sin(a)),.17*k,i,()=>{g.lathe('petal',c[0],[[.12,0],[.26,.2],[.22,.6],[.16,.7]],6);if((i+w)%2)g.ring('8a78d8>a898ec>d4c8fc',4,{L:.5,W:.24,e:.5,cup:.3,r0:.1,y:.66,nx:2,ny:3});});}}g.tube('stem','5a7a50>78986a>98b488',[V3(0,-.6,0),V3(0,.5,0),V3(0,1.3,0)],.022,.012,5);}},
+{name:'дельфиниум',pl:'дельфиниумы',ins:'дельфиниумом',t:'s',sz:1.25,c:['2a3cb8>4c68e8>90a8fc','6a48b0>9478d8>ccb8f6','e4e8f4>fafcff>ffffff'],
+ d(g,r,c){g.spike(30,1.55,.16,.27,(i,t)=>{if(t>.86){g.ball('petal',c[0],0,.2,0,.3,1,1.4);return;}g.ring(c[0],5,{L:.95,W:.44,e:.3,b:-.1,cup:.35,m:.6,p:2.3,q:1.9,w0:.3,r0:.05,ao:.7,nx:4,ny:6});g.ring(WHT,4,{L:.36,W:.16,e:.95,cup:.8,r0:.05,nx:2,ny:4});},{s1:.32});}},
+{name:'люпин',pl:'люпины',ins:'люпином',t:'s',sz:1.15,c:['5a38a8>8860d4>f0d8f0','d03868>f07090>fcd0c8','e8a020>fcc850>fff0b8'],
+ d(g,r,c){g.spike(58,1.5,.13,.17,(i,t)=>{g.petal(c[0],0,{L:1.05,W:.42,e:1,b:.5,cup:1.3,m:.6,w0:.4,ao:.6,nx:3,ny:5});g.petal(c[0],Math.PI,{L:.85,W:.4,e:1.3,b:-1,cup:.6,m:.6,w0:.4,ao:.6,nx:3,ny:5});},{s1:.35,d0:.1});}},
+{name:'гиацинт',pl:'гиацинты',ins:'гиацинтом',t:'s',sz:1.2,c:['4858c0>7088e8>b4c4fe','e06a9c>f8a0c0>fddce8','e8e8e4>fdfdfa>ffffff'],
+ d(g,r,c){g.spike(44,1.05,.24,.25,()=>{g.ring(c[0],6,{L:.92,W:.17,e:1,b:-1.5,bp:1.7,cup:.4,m:.5,p:1.9,q:1.5,w0:.7,r0:.07,ao:.6,nx:2,ny:6});},{s1:.62,top:.5,d0:0,d1:1.4,sw:.06});}},
+{name:'вероника',pl:'вероника',ins:'вероникой',t:'s',sz:.85,c:['3a48b8>6074e4>a0b0fa','d868a0>f0a0c4>fcdce8'],
+ d(g,r,c){g.spike(110,1.45,.075,.085,(i,t)=>{if(t>.75){g.ball('petal',c[0],0,.2,0,.3,0,1.4);return;}g.ring(c[0],4,{L:.95,W:.4,e:.4,cup:.3,r0:.05,nx:2,ny:3});},{s1:.42,top:.2});}},
+{name:'львиный зев',pl:'львиный зев',ins:'львиным зевом',t:'s',sz:1.2,c:['e05078>f888a0>fcd0d0','f0b020>fcd458>fff0a8','d84020>f87040>fcb880','e8e8dc>fdfdf4>ffffff'],
+ d(g,r,c){g.spike(26,1.45,.15,.3,(i,t)=>{if(t>.82){g.ball('leaf',GRNL,0,.2,0,.24,1,1.5);return;}g.lathe('petal',c[0],[[.12,0],[.2,.3],[.24,.6]],8);g.ring(c[0],0,{ang:[-1.9,-1.25],L:.6,W:.28,e:1.1,b:-.9,cup:.4,m:.65,p:2.6,q:2.2,w0:.5,r0:.16,y:.5,ruf:.1,nx:4,ny:5});g.ring(c[0],0,{ang:[.75,1.57,2.4],L:.52,W:.26,e:.6,b:-1.4,cup:.3,m:.65,p:2.6,q:2.2,w0:.5,r0:.14,y:.5,ruf:.1,nx:4,ny:5});g.ball('petal','f0c020>fce060>fff0a0',0,.62,.14,.17,1,.8);},{s1:.35,roll:Math.PI*1.0});}},
+{name:'наперстянка',pl:'наперстянки',ins:'наперстянкой',t:'s',sz:1.2,c:['a83888>d068b4>f0b8e0','e8d8c8>fcf4e8>ffffff','e89878>fcc0a0>fee8d8'],
+ d(g,r,c){g.spike(24,1.5,.1,.32,(i,t)=>{if(t>.85){g.ball('leaf',GRNL,0,.2,0,.2,1,1.6);return;}g.lathe('petal',c[0],[[.05,0],[.2,.08],[.26,.35],[.3,.75],[.42,1]],12,(a,u)=>[1+(u>.9?.1*Math.cos(a*5):0),u>.9?.07*Math.cos(a):0]);for(let k=0;k<5;k++)g.ball('stamen','5a1048>7a2060>983880',.18*Math.sin(k*2),.82+.04*k%.15,.2,.04,0);},{s1:.35,d0:-.55,d1:.5,top:.4});}},
+{name:'колокольчик',pl:'колокольчики',ins:'колокольчиками',t:'s',sz:1.2,c:['4a50b8>7480e0>b4bcfa','e4e4f0>fcfcff>ffffff'],
+ d(g,r,c){g.spike(15,1.3,.12,.42,(i,t)=>{g.lathe('petal',c[0],[[.05,0],[.22,.08],[.3,.3],[.33,.58],[.46,.8]],20,(a,u)=>[1+(u>.7?.17*Math.cos(a*5)*(u-.7)/.3:0),u>.7?.16*Math.cos(a*5)*(u-.7)/.3:0]);g.tube('stamen','e8ecc8>f8f8e0>ffffff',[V3(0,.1,0),V3(0,.72,0)],.03,.04,4);},{s1:.45,d0:-.25,d1:.9});}},
+{name:'гладиолус',pl:'гладиолусы',ins:'гладиолусом',t:'s',sz:1.45,c:['e04860>f88898>fee0dc','f0a040>fcc880>fff0d0','8a3a98>b86cc4>ecc0f0'],
+ d(g,r,c){g.spike(12,1.5,.09,.48,(i,t)=>{if(t>.72){g.ring(c[0],3,{L:.7,W:.2,e:1.4,cup:1.5,nx:4,ny:5});return;}g.ring(c[0],6,{L:.98,W:.34,e:.95,b:-.7,b2:-.4,cup:.45,m:.62,p:2.2,q:1.7,w0:.3,r0:.04,ruf:.12,rf:2.6,ao:.65,nx:6,ny:9});g.stam(3,{L:.6,even:1,e:1.2,ac:'7a5080>9a70a0>c0a0c4',ar:.05,long:1});},{s1:.4,da:Math.PI*.86,d0:.35});}},
+{name:'астильба',pl:'астильба',ins:'астильбой',t:'s',sz:1.05,c:['d85088>f088b0>fcc8dc','e8e0dc>fcf8f4>ffffff','a02848>c84868>e88ca0'],
+ d(g,r,c){for(let i=0;i<30;i++){const t=i/29,a=i*2.4,L=.34*(1-t)+.05,b=V3(0,.05+t*1.35,0),e=b.clone().add(V3(Math.cos(a)*L,L*.75,Math.sin(a)*L));g.tube('stem','8a5a58>a87870>c89a90',[b,e],.008,.004,3);for(let k=0;k<11;k++){const q=b.clone().lerp(e,.15+.85*k/10);g.ball('petal',c[0],q.x+(r()-.5)*.06,q.y+(r()-.5)*.06,q.z+(r()-.5)*.06,.02+r()*.013,0);}}g.tube('stem','7a5048>986a60>b88a80',[V3(0,-.4,0),V3(0,1.4,0)],.024,.006,4);}}
+];
+['орхидея','каттлея','венерин башмачок','такка'].forEach(n=>{LIB.find(k=>k.name===n).up=1;});
+const LBY={};LIB.forEach(k=>{LBY[k.name]=k;});
+const LM=LIB.filter(k=>k.t.includes('m')),LA=LIB.filter(k=>k.t.includes('a')),LF=LIB.filter(k=>k.t.includes('f')),LS=LIB.filter(k=>k.t==='s');
+/* заготовка цветка: геометрии по краскам, приведённые к радиусу 1 */
+function protoFlower(ctx,K,pal,seed,lod){const g=new Bld(ctx,rngOf(seed));g.lod=lod||1;K.d(g,g.r,K.c[pal%K.c.length].split('|'));
+  let R=0,H=-9;g.g.forEach(e=>{const p=e.g.p;for(let i=0;i<p.length;i+=3){const q=p[i]*p[i]+p[i+2]*p[i+2];if(q>R)R=q;if(p[i+1]>H)H=p[i+1];}});R=Math.sqrt(R);
+  const grp=new T3.Group(),k=1/R;let tris=0;g.g.forEach(e=>{for(let i=0;i<e.g.p.length;i++)e.g.p[i]*=k;tris+=e.g.i.length/3;grp.add(makeObj2(ctx,e.g.build(),e.role,e.sp));});return{grp,H:H*k,tris};}
 
 /* ================= частицы ================= */
 function pointsCloud(ctx,n,make,col,size,upd,static_){const pos=new Float32Array(n*3),data=[];for(let i=0;i<n;i++){const d=make(i);data.push(d);pos.set([d.x,d.y,d.z],i*3);}
@@ -582,13 +959,145 @@ function buildScene(e,st,R){
   const cam=new T3.PerspectiveCamera(30,1,.1,60);cam.position.set(0,3.3,10.8);cam.lookAt(0,-.4,0);
   return{scene,cam,ctx};
 }
-function disposeScene(S){S.scene.traverse(o=>{if(o.geometry)o.geometry.dispose();});S.ctx.mats.forEach(m=>m.dispose());if(S.ctx.bgT)S.ctx.bgT.dispose();if(S.ctx.shTex)S.ctx.shTex.dispose();}
+/* ================= ДВИЖОК 2: букет и сцена ================= */
+/* гаммы: букет собирается из расцветок, которые подходят друг другу */
+const SCHEMES=[
+ {n:'пудровая',c:['f8c4cc','fdf0e8','eab0bc','f6e3c2','f4d8dc']},{n:'коралловая',c:['fc8a68','fcb890','fde0c8','f06878','fff4e8']},{n:'сиреневая',c:['a888dc','d0b8f4','f4ecfc','8868c8','f0c0e0']},
+ {n:'белоснежная',c:['fefef8','f8f8ec','f0f0dc','e8ecc8','fffdf0']},{n:'ягодная',c:['b82860','e05890','8a2a68','f8b8cc','d03858']},{n:'солнечная',c:['fcc830','fee070','fffdf0','f8a030','fef4b8']},
+ {n:'небесная',c:['78a4f0','b0d0fc','f8fcff','5a78d0','d8d0f8']},{n:'закатная',c:['f87830','fcb040','e83848','fce0a0','f890a0']},{n:'винная',c:['8a1838','b82848','5a1840','e8a0a8','f4e0d4']},
+ {n:'лесная',c:['c8d890','fdfdf4','a8b860','f8e8c0','8a68b0']},{n:'фуксия и сливки',c:['e0489c','f8a8d0','fff8ec','c03088','fce0c8']},{n:'синяя с золотом',c:['4058c8','7890f0','fcc838','fffaf0','fce090']},
+ {n:'персиковая',c:['fcc8a0','fde4cc','f8a888','fffaf0','f8d0d0']},{n:'алая',c:['d81828','f04848','fffdf8','a01020','fcb0b0']},{n:'полевая',c:['4a70e8','fcfcf6','e83828','fcc830','d880b8']}];
+function lab(hex){const n=parseInt(hex.length===3?hex.replace(/./g,'$&$&'):hex,16),f=v=>{v/=255;return v>.04045?Math.pow((v+.055)/1.055,2.4):v/12.92;},r=f(n>>16),g=f(n>>8&255),b=f(n&255),h=t=>t>.008856?Math.cbrt(t):7.787*t+.138,x=h((.4124*r+.3576*g+.1805*b)/.95),y=h(.2126*r+.7152*g+.0722*b),z=h((.0193*r+.1192*g+.9505*b)/1.089);return[116*y-16,500*(x-y),200*(y-z)];}
+function palScore(p,sch){const m=p.split('|')[0].split('>'),A=lab(m[Math.min(1,m.length-1)]);let d=999;sch.c.forEach(h=>{const B=lab(h);d=Math.min(d,Math.hypot((A[0]-B[0])*.6,A[1]-B[1],A[2]-B[2]));});return d+(A[0]>94&&Math.hypot(A[1],A[2])<9&&sch.n!=='белоснежная'?15:0);}
+function bestPals(K,sch){return K.c.map((p,i)=>[palScore(p,sch),i]).sort((a,b)=>a[0]-b[0]);}
+/* набор дня: гамма, главный цветок, три второстепенных, два мелких, колосок */
+function pickKinds2(r,recent,used){recent=recent||new Set();used=used||new Set();
+  let si=0;const av=SCHEMES.map((_,i)=>i).filter(i=>!recent.has('g'+i)&&!used.has('g'+i));si=(av.length?av:SCHEMES.map((_,i)=>i))[Math.floor(r()*(av.length||SCHEMES.length))];used.add('g'+si);const sch=SCHEMES[si];
+  const take=(arr,far)=>{let f=arr.filter(k=>!recent.has(k.name)&&!used.has(k.name));if(!f.length)f=arr.filter(k=>!used.has(k.name));if(!f.length)f=arr;
+    const w=f.map(k=>[bestPals(k,sch)[0][0]+r()*(far||26),k]).sort((a,b)=>a[0]-b[0]);const k=w[Math.floor(r()*r()*Math.min(4,w.length))][1];used.add(k.name);return k.name;};
+  const m=take(r()<.5?LM.filter(k=>k.rare):LM,46);return{m,a:[take(LA),take(LA),take(LA)],f:[take(LF,40),take(LF,40)],s:take(LS,40),g:si};}
+const BC2=new Map();
+function makeBouquet2(seed,k){const key=seed+JSON.stringify(k||0);if(BC2.has(key))return BC2.get(key);const r=rngOf(mixSeed(seed,'b2'));
+  if(!k||!LBY[k.m])k=pickKinds2(rngOf(mixSeed(seed,'k2')));const sch=SCHEMES[k.g]||SCHEMES[0],K=n=>LBY[n]||LA[0];
+  const kinds=[],kind=(n,base,vars)=>{const Q=K(n),bp=bestPals(Q,sch),pals=[bp[0][1]];if(bp[1]&&bp[1][0]<bp[0][0]+16&&vars>1)pals.push(bp[1][1]);kinds.push({K:Q,pals,vars,base});return kinds.length-1;};
+  const main=kind(k.m,.68,2),as=k.a.map(n=>kind(n,.52,2)),fs=(k.f||[]).map(n=>kind(n,.45,1)),sp=kind(k.s,.2,1);
+  const cq=r(),cont=cq<.55?'paper':cq<.7?'box':cq<.85?'basket':'vase';
+  const heads=[],add=(ki,n,b)=>{for(let i=0;i<n;i++){const q=kinds[ki];heads.push({ki,v:Math.floor(r()*q.vars*q.pals.length),rad:(b||q.base)*q.K.sz*(.94+r()*.1),spin:r()*TAU,ph:r()*TAU});}};
+  add(main,3+(r()<.4?1:0));add(as[0],7);add(as[1],6);add(as[2],6);fs.forEach(f=>add(f,7));add(sp,8);
+  // укладка на куполе: крупные ровно по кругу, остальные расталкиваются, пока не перестанут мешать друг другу
+  const R=1.95,CY=-.3,PM=cont==='paper'?1.42:1.7,N=heads.length,nm=heads.filter(h=>h.ki===main).length,az0=r()*TAU;let fi=0;
+  heads.forEach((h,i)=>{let pol,az;if(h.ki===main){pol=.62+.12*(i%2);az=az0+i*TAU/nm;}else{const q=(fi+++.5)/(N-nm);pol=Math.acos(1-q*(1-Math.cos(PM)));az=fi*2.39996*7+r()*.8;}h.d=[Math.sin(pol)*Math.cos(az),Math.cos(pol),Math.sin(pol)*Math.sin(az)];h.fix=h.ki===main;});
+  for(let it=0;it<260;it++)for(let i=0;i<N;i++)for(let j=i+1;j<N;j++){const a=heads[i],b=heads[j],dx=b.d[0]-a.d[0],dy=b.d[1]-a.d[1],dz=b.d[2]-a.d[2],l=Math.hypot(dx,dy,dz)||1e-4,need=(a.rad+b.rad)*.97/R;
+    if(l<need){const f=(need-l)/l*.5,wa=a.fix?.08:b.fix?1:b.rad/(a.rad+b.rad),wb=b.fix?.08:a.fix?1:a.rad/(a.rad+b.rad);[[a,-wa],[b,wb]].forEach(q=>{const d=q[0].d;d[0]+=dx*f*q[1];d[1]+=dy*f*q[1];d[2]+=dz*f*q[1];const m=Math.hypot(...d);d[0]/=m;d[1]/=m;d[2]/=m;const lo=Math.cos(PM);if(d[1]<lo){const h=Math.hypot(d[0],d[2]),k2=Math.sqrt(1-lo*lo)/h;d[0]*=k2;d[2]*=k2;d[1]=lo;}});}}
+  // не поместившиеся мелкие убираем, чтобы цветы не входили друг в друга
+  const ord=heads.map((h,i)=>i).sort((a,b)=>heads[b].rad-heads[a].rad),ok=[];ord.forEach(i=>{const h=heads[i];let bad=false;ok.forEach(q=>{const l=Math.hypot(h.d[0]-q.d[0],h.d[1]-q.d[1],h.d[2]-q.d[2])*R;if(l<(h.rad+q.rad)*.86){const s=Math.max(.0,l/(.86)-q.rad);if(s<h.rad*.66)bad=true;else h.rad=s;}});if(!bad)ok.push(h);});
+  // просветы заполняем цветами поменьше
+  const cand=[];for(let i=0;i<420;i++){const p=Math.acos(1-(i+.5)/420*(1-Math.cos(PM))),a=i*2.39996;cand.push([Math.sin(p)*Math.cos(a),Math.cos(p),Math.sin(p)*Math.sin(a)]);}
+  const fill=as.concat(fs,as);for(let n=0;n<16;n++){let bg=0,bd=null;cand.forEach(d=>{let g=9;ok.forEach(q=>{g=Math.min(g,Math.hypot(d[0]-q.d[0],d[1]-q.d[1],d[2]-q.d[2])*R-q.rad*.93);});if(g>bg){bg=g;bd=d;}});if(bg<.2)break;const ki=fill[n%fill.length],q=kinds[ki],mx=q.base*q.K.sz;ok.push({ki,v:Math.floor(r()*q.vars*q.pals.length),rad:Math.min(mx,bg*1.04),spin:r()*TAU,ph:r()*TAU,d:bd});}
+  const mh=spec(kinds[main].K.c[kinds[main].pals[0]].split('|')[0]);let H=mh.h;
+  const WP=[['c8a070','dcb88c'],['f4eee4','fffaf4'],['f0ccd0','fce4e4'],['d8e0d0','ecf2e6'],['e4dcec','f4eefa'],['30343c','4c525c'],['c8d8e4','e4eef6'],['e8d4b8','f8ecd8']];
+  const w1=WP[Math.floor(r()*WP.length)],w2=WP[1+Math.floor(r()*4)];const mk=(q)=>spec(q[0]+'>'+q[1]+'>'+q[1]);
+  const RB=['f4e4d8>fdf4ec>ffffff','a82038>d03850>f06878','c89850>e8c078>fce4a8','e898a8>f8c0c8>fde4e6','4a5a88>7088b8>a8bcd8','6a8058>90a87c>c0d0ac','7a4a90>a070b8>ccA8dc'];
+  const B={v:2,seed,k,sch,H,kinds,flowers:ok,R,CY,cont,wm:mk(w1),wm2:mk(w2),rm:spec(RB[Math.floor(r()*RB.length)].toLowerCase()),main:kinds[main].K,second:[...new Set(as.map(i=>kinds[i].K))],small:fs.map(i=>kinds[i].K),spike:kinds[sp].K,greens:shuffle([0,1,2,3,4],r).slice(0,3),wing:wrapH(H+140+r()*80)};
+  if(BC2.size>60)BC2.clear();BC2.set(key,B);return B;}
+
+/* прожилки: общая светлая текстура, умножается на цвет лепестка */
+function veinTex(){return canvasTex('vein',256,(c,s)=>{const r=rngOf(21);c.fillStyle='#fff';c.fillRect(0,0,s,s);for(let i=0;i<70;i++){const x=i/70*s+(r()-.5)*4;c.strokeStyle=`rgba(${120+r()*40|0},${100+r()*40|0},${110+r()*40|0},${(.05+r()*.15).toFixed(2)})`;c.lineWidth=.5+r()*1.4;c.beginPath();c.moveTo(s/2+(x-s/2)*.8,s);for(let y=s;y>=s*(.02+r()*.2);y-=16)c.lineTo(s/2+(x-s/2)*(.8+.2*(1-y/s))+Math.sin(y*.04+i)*1.2,y);c.stroke();}
+  for(let i=0;i<900;i++){c.fillStyle=`rgba(255,255,255,${(r()*.25).toFixed(2)})`;c.fillRect(r()*s,r()*s,1,3+r()*8);}},true);}
+/* живой материал: лепесток просвечивает на свету; по желанию снег сверху */
+function live(m,o){o=o||{};m.userData.live=1;m.onBeforeCompile=sh=>{
+  sh.fragmentShader=sh.fragmentShader.replace('#include <lights_physical_pars_fragment>',T3.ShaderChunk.lights_physical_pars_fragment.replace('float dotNL = saturate( dot( geometry.normal, directLight.direction ) );',
+    `float ndlRaw=dot(geometry.normal,directLight.direction);float dotNL=saturate(ndlRaw);reflectedLight.directDiffuse+=${(o.tr==null?.5:o.tr).toFixed(2)}*pow(saturate(-ndlRaw*.8+.2),1.3)*directLight.color*material.diffuseColor*(material.diffuseColor*.6+.5);`));
+  if(o.snow)sh.fragmentShader=sh.fragmentShader.replace('#include <normal_fragment_maps>','#include <normal_fragment_maps>\nfloat upS=(vec4(normal,0.)*viewMatrix).y;float nS=fract(sin(dot(floor(gl_FragCoord.xy*.5),vec2(12.98,78.23)))*43758.5);diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.86,.92,1.),smoothstep(.52,.74,upS+nS*.07));');
+  };m.customProgramCacheKey=()=>'live'+(o.tr==null?.5:o.tr)+(o.snow?1:0);return m;}
+function liveMat(o){return role=>{const p=role==='petal'||role==='leaf';const m=M.phys({roughness:role==='petal'?.55:role==='leaf'?.48:role==='ribbon'?.32:role==='wrap'||role==='wrap2'?.8:.6,map:p?veinTex():null,bumpMap:role==='wrap'||role==='wrap2'?noiseTex():null,bumpScale:.012,sheen:role==='petal'?new T3.Color(.22,.2,.21):null,clearcoat:role==='ribbon'?.45:0,clearcoatRoughness:.4});
+  return live(m,{tr:role==='petal'?.55:role==='leaf'?.35:role==='wrap'||role==='wrap2'?.25:0,...(o||{}),...(o&&o.tr&&role!=='petal'?{tr:role==='leaf'?o.tr*.7:.1}:{})});};}
+
+function makeObj2(ctx,geo,role,sp){const st=ctx.st;let o;if(st.obj)o=st.obj(geo,role,sp,ctx);else{const f=ctx.st.mat2||ctx.st.mat;
+    o=new T3.Mesh(geo,ctx.mat('m:'+role,()=>{const m=f.call(st,role,sp,ctx);if(m.envMapIntensity!=null)m.envMapIntensity=(st.env||.5)*(st.env2||1);return m;}));
+    if(st.lines&&role!=='stamen'&&role!=='berry'){const g=new T3.Group();g.add(o);g.add(new T3.LineSegments(new T3.EdgesGeometry(geo,40),ctx.mat('ln',()=>new T3.LineBasicMaterial({color:C(st.lines),transparent:true,opacity:st.lineOp||.5}))));o=g;}}
+  if(ctx.sh)o.traverse(m=>{if(m.isMesh){m.castShadow=role!=='stamen';m.receiveShadow=true;}});return o;}
+/* лента вдоль кривой */
+function strip(g,sp,pts,wd,w,notch){const G=g.geo('ribbon',sp),S=stopsOf(g.ctx,'ribbon',spec(sp)),o=G.n,n=pts.length,m=4;for(let j=0;j<n;j++)for(let i=0;i<=m;i++){const t=j/(n-1),s=i/m*2-1,d=typeof wd==='function'?wd(t):wd;grad3(S,.5+.35*Math.sin(t*5+s),_c);_c.multiplyScalar(1-.18*s*s);const T=notch&&j===n-1?V3().subVectors(pts[j],pts[j-1]).multiplyScalar(-1.1*(1-Math.abs(s))):V3();
+    g.put(G,pts[j].x+d.x*s*w+T.x,pts[j].y+d.y*s*w+T.y,pts[j].z+d.z*s*w+T.z,_c,i/m,t);}
+  for(let j=0;j<n-1;j++)for(let i=0;i<m;i++){const A=o+j*(m+1)+i,B=A+m+1;G.i.push(A,B,A+1,B,B+1,A+1);}}
+function bow(g,sp,y,z,k,out){out=out||0;const cv=f=>Array.from({length:19},(_,i)=>f(i/18));
+  for(const s of[-1,1]){[[1,.2,.0],[.72,.62,.06]].forEach(q=>strip(g,sp,cv(t=>{const a=t*TAU,R=.62*k*q[0],x=s*R*(1-Math.cos(a))*.5*1.25,yy=Math.sin(a)*R*.36,c=Math.cos(q[1]),d=Math.sin(q[1]);return V3(x*c-s*yy*d*0,y+x*s*d+yy*c,z+.07*k+q[2]+.16*k*Math.sin(a*.5));}),V3(s*-.12,.78,.62).normalize(),.125*k));
+    strip(g,sp,cv(t=>V3(s*(.05+.38*t+.06*Math.sin(t*7))*k,y-.04-1.05*t*k,z+.1*k+out*Math.sqrt(t)+.09*Math.sin(t*6+s)*k)),t=>V3(.93,.3*s,.25*Math.sin(t*6)).normalize(),.105*k,true);}
+  g.ball('ribbon',sp,0,y,z+.13*k,.12*k,1,.9);}
+function buildScene2(e,st,R){Y=V3(0,1,0);const B=makeBouquet2(e.seed,e.k),r=rngOf(mixSeed(e.seed,'scene2')),scene=new T3.Scene(),root=new T3.Group(),bq=new T3.Group();scene.add(root);root.add(bq);
+  const mats=new Map(),ctx={st,B,root,bq,scene,anims:[],mats,stops:new Map(),heads:[],mat(k,f){if(!mats.has(k))mats.set(k,f());return mats.get(k);}};const lit=!!st.light&&st.light!=='none';ctx.sh=lit&&!st.noShadow;
+  const bs=st.hd?1024:512,bcv=document.createElement('canvas');bcv.width=bcv.height=bs;st.bg(bcv.getContext('2d'),bs,rngOf(mixSeed(e.seed,'bg')),B);const bgT=new T3.CanvasTexture(bcv);bgT.encoding=T3.sRGBEncoding;scene.background=bgT;ctx.bgT=bgT;if(st.env)scene.environment=envFor(R);
+  const L=st.light,dl=(c,i,x,y,z)=>{const q=new T3.DirectionalLight(c,i);q.position.set(x,y,z);scene.add(q);return q;};
+  if(lit){const top=dl(0xffffff,L==='dark'?.8:L==='studio'?.95:.8,0,9,0);if(ctx.sh){top.castShadow=true;const s=top.shadow;s.mapSize.set(1536,1536);s.camera.left=s.camera.bottom=-3.2;s.camera.right=s.camera.top=3.2;s.camera.near=5;s.camera.far=13;s.bias=-.0012;s.normalBias=.035;s.radius=3;ctx.shadowLight=top;}
+    if(L==='studio'){scene.add(new T3.HemisphereLight(0xfffaf4,0xb0a498,.26));dl(0xfff0de,.62,4,3.5,6);dl(0xe4ecff,.16,-5,1.5,4);dl(0xfff6ee,.6,-3,3,-6);}
+    else if(L==='dark'){scene.add(new T3.HemisphereLight(0x8090ff,0x140c14,.32));dl(0xffe2c0,1.05,3,3,6);dl(0xa0c0ff,1.4,-3,2,-5);}
+    else if(L==='sunset'){scene.add(new T3.HemisphereLight(0xffb890,0x503060,.42));dl(0xffa050,1.7,2.5,1.6,-7);dl(0xff7a60,.6,-5,1,-3);dl(0xffd0b0,.4,2,3,7);}
+    else if(L==='water'){scene.add(new T3.HemisphereLight(0x60c0ff,0x04102a,.55));dl(0x90e8ff,.9,1,6,4);dl(0x4080ff,.8,-4,1,-4);}
+    else{scene.add(new T3.HemisphereLight(0xffffff,0xc8bdb0,.4));dl(0xffffff,.5,3,4,6);}}
+  // цветы: по заготовке на вид и вариант, дальше копии
+  const pr=new Map();ctx.tris=0;B.flowers.forEach((h,i)=>{const q=B.kinds[h.ki],vk=h.ki+'/'+h.v;let P=pr.get(vk);if(!P){P=protoFlower(ctx,q.K,q.pals[h.v%q.pals.length],mixSeed(B.seed,vk),q.base>.5?1:q.base>.45?.85:.75);pr.set(vk,P);P.used=0;}
+    ctx.tris+=P.tris;const o=P.used++?P.grp.clone(true):P.grp,d=V3(...h.d),spk=q.K.t==='s',S=h.rad,dp=(q.K.deep?-.18:spk?-.12:0)*S+(((i*7)%5)/5-.4)*.09;o.position.copy(d).multiplyScalar(B.R+dp).add(V3(0,B.CY,0));
+    const up=spk?d.clone().add(V3(0,.55,0)).normalize():d.clone().add(V3(0,.1,0)).normalize();o.quaternion.setFromUnitVectors(Y,up);if(q.K.up){const w=V3(0,-1,0).applyQuaternion(o.quaternion.clone().invert());o.rotateY(Math.atan2(w.x,w.z)+(h.spin/TAU-.5)*.4);}else o.rotateY(h.spin);o.scale.setScalar(S);bq.add(o);ctx.heads.push({o,q0:o.quaternion.clone(),ph:h.ph,amp:q.base>.5?.025:spk?.06:.04});});
+  const g=new Bld(ctx,r),GR=['2a5228>46743a>74a050','345c34>527f48>84ac64'][Math.floor(r()*2)],cx=B.CY,on=(pol,az,rad)=>V3(Math.sin(pol)*Math.cos(az)*rad,cx+Math.cos(pol)*rad,Math.sin(pol)*Math.sin(az)*rad);
+  // стебли внутри и подушка из листьев
+  if(!st.nostem)B.flowers.forEach(h=>{const d=V3(...h.d),p=d.clone().multiplyScalar(B.R*.98).add(V3(0,cx,0));g.tube('stem',GRN,[V3(0,-2.2,0),V3(p.x*.35,-1.1,p.z*.35),p.clone().addScaledVector(d,-.5),p],.02,.026,4);});
+  if(lit&&!st.clear)g.lathe('leaf','142a14>1c3a1a>284c24',Array.from({length:12},(_,i)=>{const a=i/11*Math.PI;const q=st.flat?.68:.8;return[Math.sin(a)*B.R*q+.001,cx-Math.cos(a)*B.R*(a<1.571?.3:q)];}),24);
+  const nl=g.flat?110:170;for(let i=0;i<nl;i++){const pol=Math.acos(1-(i+.5)/nl*(B.cont==='paper'?.9:1.18)),az=i*2.39996,n=on(pol,az,1).sub(V3(0,cx,0));g.at(on(pol,az,B.R*.86),n,1,r()*TAU,()=>g.petal(GR,0,{role:'leaf',L:.42+r()*.2,W:.13+r()*.04,e:.12+r()*.4,b:.1,cup:.25,fold:.18,m:.42,p:1.4,q:1,w0:.2,ao:.7,nx:4,ny:5}));}
+  // зелень: выглядывает между цветами и по краю
+  const sprig=[(p,d,s)=>{const e=p.clone().addScaledVector(d,1.15*s).add(V3(0,-.12,0));g.tube('stem','6a7a60>8a9a80>a8b8a0',[p,p.clone().lerp(e,.5).add(V3(0,.05,0)),e],.014,.006,4);for(let i=1;i<=8;i++){const t=i/8,q=p.clone().lerp(e,t);[-1,1].forEach(sd=>g.at(q,d,1,i*1.1+(sd>0?Math.PI:0),()=>g.petal('6a9088>94b4a8>c0d4c8',0,{role:'leaf',L:.22*(1.15-t*.5)*s,W:.105*(1.15-t*.5)*s,e:.5,cup:.2,m:.52,p:2.3,q:2,w0:.2,r0:.01,nx:4,ny:5})));}},
+    (p,d,s)=>{const n=13,q=[];for(let i=0;i<=n;i++){const t=i/n;q.push(p.clone().addScaledVector(d,1.35*s*t).add(V3(0,.18*t-.5*t*t,0)));}g.tube('stem',GRN,q,.012,.004,3);const sx=V3().crossVectors(d,Y).normalize();for(let i=1;i<n;i++){const t=i/n,l=.34*s*Math.sin(Math.PI*Math.pow(t,.6))+.03;[-1,1].forEach(sd=>{const dr=sx.clone().multiplyScalar(sd).addScaledVector(d,.45).normalize();g.at(q[i],dr,1,0,()=>g.petal('3a7030>58923f>90bc60',0,{role:'leaf',L:l,W:.036,e:1.5,b:-.2,m:.35,p:1.5,q:1,w0:.7,nx:2,ny:4}));});}},
+    (p,d,s)=>{const e=p.clone().addScaledVector(d,1.1*s);g.tube('stem','4a5a38>6a7a50>8a9a70',[p,e],.013,.006,4);for(let i=1;i<=11;i++){const t=i/11,q=p.clone().lerp(e,t);g.at(q,d,1,i*2.4,()=>g.petal(i%2?'5a7050>809878>b8c8a8':'6a7a58>98a888>c8d4b8',0,{role:'leaf',L:.3*s*(1.1-t*.4),W:.045,e:.75,b:-.15,cup:.3,m:.5,p:1.6,q:1.2,w0:.4,nx:3,ny:5}));}},
+    (p,d,s)=>{const e=p.clone().addScaledVector(d,1.05*s);g.tube('stem',GRN,[p,e],.014,.006,4);for(let i=1;i<=9;i++){const t=i/9,q=p.clone().lerp(e,t);g.at(q,d,1,i*2.4,()=>g.petal('1e4a24>34693a>5c9058',0,{role:'leaf',L:.3*s*(1.1-t*.45),W:.1*s*(1.1-t*.4),e:.6,b:.1,cup:.25,fold:.15,m:.42,p:1.4,q:1.05,w0:.3,nx:4,ny:5}));}g.ball('berry','a81820>d83038>f87068',e.x,e.y,e.z,.05,1);},
+    (p,d,s)=>{for(let b=0;b<6;b++){const a=d.clone().add(V3((r()-.5)*.5,(r()-.2)*.5,(r()-.5)*.5)).normalize(),q=[];for(let i=0;i<=8;i++){const t=i/8;q.push(p.clone().addScaledVector(a,1.9*s*t).add(V3(0,-.75*t*t*s,0)));}g.tube('leaf','4a8038>70a850>a8d078',q,.012,.003,3);}}];
+  for(let i=0;i<21;i++){const pol=i<12?1.35+r()*.32:.35+r()*.9,az=i*2.39996+r(),d=on(pol,az,1).sub(V3(0,cx,0));sprig[st.simple?[0,3][i%2]:B.greens[i%3]](on(pol,az,B.R*.84),d.add(V3(0,i<12?.1:.35,0)).normalize(),i<12?.85+r()*.25:.6+r()*.15);}
+  // гипсофила и ягоды в просветах
+  for(let i=0;i<20;i++){const pol=Math.acos(1-r()*1.02),az=r()*TAU,d=on(pol,az,1).sub(V3(0,cx,0)),p=on(pol,az,B.R*.95);for(let k=0;k<9;k++){const q=p.clone().add(V3((r()-.5)*.36,(r()-.5)*.36,(r()-.5)*.36)).addScaledVector(d,.12+r()*.14);g.tube('stem','7a9a68>98b484>b8cca4',[p.clone().addScaledVector(d,-.1),q],.004,.003,3);
+      if(i%4===3)g.ball('berry',B.H>200&&B.H<290?'2a3468>485aa0>8898d0':'901828>c83040>f07870',q.x,q.y,q.z,.036+r()*.014,1);else g.at(q,d,.045+r()*.02,r()*6,()=>g.ring('f0f0e8>fdfdf8>ffffff',5,{L:1,W:.5,e:.5,cup:.5,m:.6,r0:.05,ao:.85,nx:2,ny:3}));}}
+  // основа букета
+  const wrapK=B.cont,flute=(role,sp,o)=>{const G=g.geo(role,sp),S=stopsOf(ctx,role,spec(sp)),nc=g.flat?72:168,nr=20,o0=G.n;for(let j=0;j<=nr;j++)for(let i=0;i<=nc;i++){const th=i/nc*TAU,v=j/nr,pk=Math.pow(Math.abs(Math.sin(th*o.k/2+o.ph)),.7),V=v*(o.h+o.pk*pk),tri=Math.asin(Math.sin(th*o.n+o.ph*3+v*1.2))/1.571,rr=(.29+1.72*Math.pow(V,.82)+(V>1?(V-1)*.5:0))*o.r+tri*(.028+.055*v)+.02*Math.sin(th*37+v*9);
+      const y=lerp(-2.32,-.42,V);grad3(S,clamp(v*.8+tri*.16+.1,0,1),_c);_c.multiplyScalar(lerp(.62,1,sstep(0,.45,v)));g.put(G,Math.cos(th)*rr,y,Math.sin(th)*rr,_c,i/nc*4,v);}for(let j=0;j<nr;j++)for(let i=0;i<nc;i++){const A=o0+j*(nc+1)+i,B2=A+nc+1;G.i.push(A,B2,A+1,B2,B2+1,A+1);}};
+  let base=-3.3;
+  if(wrapK==='paper'){flute('wrap2',B.wm2,{k:7,n:11,ph:.4,h:.98,pk:.3,r:.985});flute('wrap',B.wm,{k:6,n:13,ph:1.3,h:.86,pk:.26,r:1.02});
+    const G=g.geo('wrap',B.wm),S=stopsOf(ctx,'wrap',B.wm),o0=G.n,nc=110,nr=7;for(let j=0;j<=nr;j++)for(let i=0;i<=nc;i++){const th=i/nc*TAU,v=j/nr,tri=Math.asin(Math.sin(th*12))/1.571,rr=lerp(.29,.68,Math.pow(v,1.2))+tri*.07*v;grad3(S,.4+tri*.2+v*.3,_c);_c.multiplyScalar(.75+.2*v);g.put(G,Math.cos(th)*rr,-2.32-v*(.5+.09*Math.abs(Math.sin(th*3))),Math.sin(th)*rr,_c,i/nc*3,v);}for(let j=0;j<nr;j++)for(let i=0;i<nc;i++){const A=o0+j*(nc+1)+i,B2=A+nc+1;G.i.push(A,B2,A+1,B2,B2+1,A+1);}
+    for(let i=0;i<24;i++){const q=Math.sqrt((i+.5)/24),a=i*2.39996;g.tube('stem',i%3?GRN:GRNL,[V3(Math.cos(a)*q*.2,-2.25,Math.sin(a)*q*.2),V3(Math.cos(a+.3)*q*.3,-2.85,Math.sin(a+.3)*q*.3),V3(Math.cos(a+.5)*q*.48,-3.22-r()*.12,Math.sin(a+.5)*q*.48)],.034,.034,6);}
+    g.lathe('ribbon',B.rm,[[.33,-2.43],[.355,-2.36],[.35,-2.3],[.355,-2.24],[.33,-2.19]],40);bow(g,B.rm,-2.3,.36,1);}
+  else if(wrapK==='box'){base=-2.55;g.lathe('wrap',B.wm,[[.01,-2.55],[1.62,-2.55],[1.66,-2.5],[1.7,-.86],[1.7,-.5],[1.6,-.5],[1.58,-.8]],72);g.lathe('wrap2',B.wm2,[[1.67,-2.55],[1.73,-2.54],[1.735,-2.38],[1.68,-2.36]],72);g.lathe('ribbon',B.rm,[[1.69,-1.72],[1.715,-1.7],[1.72,-1.42],[1.695,-1.4]],72);bow(g,B.rm,-1.56,1.72,1.15);}
+  else if(wrapK==='basket'){base=-2.6;const wk=spec('7a4a20>b07c40>d8ac70'),wk2=spec('8a5828>c08c50>e4bc84');for(let j=0;j<13;j++){const t=j/12,y=lerp(-2.5,-.62,t),R0=lerp(1.12,1.72,Math.pow(t,.7));const pts=[];for(let i=0;i<=120;i++){const a=i/120*TAU;pts.push(V3(Math.cos(a)*(R0+.05*Math.sin(a*20+j*Math.PI)),y,Math.sin(a)*(R0+.05*Math.sin(a*20+j*Math.PI))));}g.tube('wrap',j%2?wk:wk2,pts,.088,.088,6);}
+    for(let i=0;i<40;i++){const a=(i+.5)/40*TAU;g.tube('wrap2',wk2,[V3(Math.cos(a)*1.12,-2.55,Math.sin(a)*1.12),V3(Math.cos(a)*1.48,-1.6,Math.sin(a)*1.48),V3(Math.cos(a)*1.72,-.55,Math.sin(a)*1.72)],.035,.035,4);}
+    for(let s=0;s<3;s++){const pts=[];for(let i=0;i<=150;i++){const a=i/150*TAU,b=a*18+s*TAU/3;pts.push(V3(Math.cos(a)*(1.76+.07*Math.cos(b)),-.5+.07*Math.sin(b),Math.sin(a)*(1.76+.07*Math.cos(b))));}g.tube('wrap2',s%2?wk:wk2,pts,.062,.062,5);}
+    g.lathe('wrap',wk,[[.01,-2.58],[1.16,-2.58],[1.2,-2.5]],40);for(const s of[-1,1]){const p=[];for(let i=0;i<=14;i++){const a=i/14*Math.PI;p.push(V3(s*(1.74+.42*Math.sin(a)),-.62-.05*Math.cos(a)*0,.34*Math.cos(a)));}g.tube('wrap2',wk2,p,.06,.06,6);}bow(g,B.rm,-.98,1.72,1);}
+  else{base=-3.05;g.lathe('wrap',B.wm,[[.01,-3.05],[.72,-3.05],[.78,-3],[.74,-2.92],[1,-2.55],[1.16,-2.1],[1.1,-1.68],[.86,-1.34],[.76,-1.14],[.84,-.94],[.98,-.82],[.94,-.82],[.72,-1.1]].map(q=>q),72,(a,t)=>[1+(t>.2&&t<.75?.012*Math.cos(a*24):0),0]);g.lathe('ribbon',B.rm,[[.79,-1.24],[.83,-1.2],[.82,-1.08],[.78,-1.05]],60);bow(g,B.rm,-1.2,.92,.95,.34);}
+  // воротник из листьев закрывает низ купола
+  for(let i=0;i<26;i++){const a=i*TAU/26+r()*.2,v=wrapK==='vase',pp=wrapK==='paper';g.petal(GR,a,{role:'leaf',L:v?1.35+r()*.3:pp?.55+r()*.15:.95+r()*.35,W:.2+r()*.05,r0:v?.62:1.15,y:v?-.92:-.6,e:v?.5:pp?.85:.5,b:v?-.7:pp?-.1:-.35-r()*.3,cup:.25,fold:.2,m:.42,p:1.4,q:1,w0:.3,ao:.7,nx:4,ny:8});}
+  const G2=new T3.Group();g.g.forEach(e=>{if(e.g.i.length){ctx.tris+=e.g.i.length/3;G2.add(makeObj2(ctx,e.g.build(),e.role,e.sp));}});bq.add(G2);
+  // тень под букетом
+  if(st.shadow!==false){const s=document.createElement('canvas');s.width=s.height=128;const c=s.getContext('2d'),q=c.createRadialGradient(64,64,4,64,64,64);q.addColorStop(0,'rgba(0,0,0,.42)');q.addColorStop(.35,'rgba(0,0,0,.22)');q.addColorStop(1,'rgba(0,0,0,0)');c.fillStyle=q;c.fillRect(0,0,128,128);const tx=new T3.CanvasTexture(s),m=new T3.Mesh(new T3.PlaneGeometry(5.4,5.4),new T3.MeshBasicMaterial({map:tx,transparent:true,depthWrite:false,color:st.shadow?C(st.shadow):0xffffff}));m.rotation.x=-Math.PI/2;m.position.y=base-.02;root.add(m);ctx.shTex=tx;}
+  // жизнь: покачивание, бабочки, лепестки
+  const qe=new T3.Euler(),qq=new T3.Quaternion();ctx.anims.push((dt,t)=>ctx.heads.forEach(h=>{qe.set(Math.sin(t*1.05+h.ph)*h.amp,0,Math.cos(t*.8+h.ph*1.3)*h.amp);h.o.quaternion.copy(h.q0).multiply(qq.setFromEuler(qe));}));
+  if(!st.still){for(let b=0;b<3;b++){const o=new T3.Group(),W=[],wc=['f08018>fcb040>fee090','3a68c8>78a8f0>c8e0fc','e8e0c0>fcf8e4>ffffff','c04888>f090bc>fcd4e4'][(b+Math.floor(B.seed%4))%4];for(const s of[-1,1]){const w=new Bld(ctx,r),pv=new T3.Group();w.in(new T3.Matrix4().makeScale(1,1,1),()=>{w.petal(wc,s>0?-.35:Math.PI+.35,{L:.34,W:.17,e:0,cup:.1,m:.72,p:2.6,q:2,w0:.2,rim:'140c10>241820>382830',rimW:.8,nx:6,ny:7});w.petal(wc,s>0?.6:Math.PI-.6,{L:.25,W:.15,e:0,cup:.1,m:.65,p:2.4,q:2,w0:.2,rim:'140c10>241820>382830',rimW:.8,nx:6,ny:6});});w.g.forEach(e=>pv.add(makeObj2(ctx,e.g.build(),'petal',e.sp)));o.add(pv);W.push([pv,s]);}
+      const bd=new Bld(ctx,r);bd.tube('stamen',DARK,[V3(0,0,-.16),V3(0,.01,0),V3(0,.02,.12)],.012,.02,5);for(const s of[-1,1])bd.tube('stamen',DARK,[V3(0,.02,-.15),V3(s*.05,.06,-.24),V3(s*.08,.08,-.3)],.004,.003,3);bd.g.forEach(e=>o.add(makeObj2(ctx,e.g.build(),e.role,e.sp)));scene.add(o);
+      const ph=b*2.1+r()*.6,sp=(b%2?-1:1)*(.22+r()*.1),R0=2.55+r()*.4,y0=.7+r()*1;ctx.anims.push((dt,t)=>{const a=t*sp+ph,q=R0+.3*Math.sin(t*.7+ph);o.position.set(Math.cos(a)*q,y0+.4*Math.sin(t*.9+ph)+.06*Math.sin(t*7+ph),Math.sin(a)*q);o.rotation.set(0,-a+(sp>0?Math.PI:0),0);const f=.15+1.05*Math.abs(Math.sin(t*7+ph));W.forEach(w=>{w[0].rotation.z=w[1]*f;});});}
+    const mc=B.kinds[0].K.c[B.kinds[0].pals[0]].split('|')[0];for(let i=0;i<7;i++){const w=new Bld(ctx,r);w.petal(mc,0,{L:.2,W:.09,e:.1,b:.5,cup:.4,r0:-.1,nx:4,ny:5});const o=new T3.Object3D();w.g.forEach(e=>o.add(makeObj2(ctx,e.g.build(),'petal',e.sp)));root.add(o);const s={a:r()*TAU,q:2.2+r()*.5,y:-2.9+r()*4,v:.2+r()*.1,p:r()*TAU,w:.7+r()*.8};ctx.anims.push((dt,t)=>{s.y-=s.v*dt;if(s.y<base){s.y=1.5;s.a=Math.random()*TAU;}o.position.set(Math.cos(s.a+t*.05)*s.q+Math.sin(t*s.w+s.p)*.15,s.y,Math.sin(s.a+t*.05)*s.q);o.rotation.set(t*s.w+s.p,t*.7+s.p,Math.sin(t+s.p));});}}
+  if(st.extras)st.extras(ctx,r);
+  const cam=new T3.PerspectiveCamera(30,1,.5,60);cam.position.set(0,2.7,11.9);cam.lookAt(0,(1.9+base)/2+.02,0);return{scene,cam,ctx};}
+
+/* старые подаренные букеты (без гаммы g) рисует прежний движок, новые второй */
+const isNew=e=>!!(e.k&&e.k.g!=null);
+const sceneOf=(e,st,R)=>isNew(e)?buildScene2(e,st,R):buildScene(e,st,R);
+/* тень считается один раз: свет сверху, при вращении карта теней поворачивается вместе с букетом */
+const _im=T3?new T3.Matrix4():null;
+function shadowStep(R,S){const l=S.ctx.shadowLight;if(!l)return;const b=S.ctx.bq;S.scene.updateMatrixWorld();if(!S.sm){R.shadowMap.enabled=true;R.shadowMap.type=T3.PCFShadowMap;R.shadowMap.autoUpdate=false;R.shadowMap.needsUpdate=true;S.sm=1;S.b0=b.matrixWorld.clone();return;}
+  if(S.sm===1){S.m0=l.shadow.matrix.clone().multiply(S.b0);S.sm=2;}l.shadow.matrix.copy(S.m0).multiply(_im.copy(b.matrixWorld).invert());}
+function disposeScene(S){if(S.ctx.shadowLight&&S.ctx.shadowLight.shadow.map)S.ctx.shadowLight.shadow.map.dispose();S.scene.traverse(o=>{if(o.geometry)o.geometry.dispose();});S.ctx.mats.forEach(m=>m.dispose());if(S.ctx.bgT)S.ctx.bgT.dispose();if(S.ctx.shTex)S.ctx.shTex.dispose();}
 function envFor(R){if(R.__env)return R.__env;const s=new T3.Scene();s.add(new T3.Mesh(new T3.BoxGeometry(12,12,12),new T3.MeshBasicMaterial({color:0x3a3a3a,side:T3.BackSide})));
   [[0xffffff,0,5.5,0,7,7],[0xfff0d8,5.5,1,2,4,5],[0xdbe6ff,-5.5,1.5,-1,4,6],[0xffffff,0,1,5.5,6,2.5],[0x9a9a9a,0,-5.5,0,9,9]].forEach(q=>{const m=new T3.Mesh(new T3.PlaneGeometry(q[4],q[5]),new T3.MeshBasicMaterial({color:q[0],side:T3.DoubleSide}));m.position.set(q[1],q[2],q[3]);m.lookAt(0,0,0);s.add(m);});
   const pm=new T3.PMREMGenerator(R);R.__env=pm.fromScene(s,.04).texture;pm.dispose();return R.__env;}
-function setupRenderer(R,st){R.outputEncoding=T3.sRGBEncoding;R.toneMapping=st.bloom?T3.NoToneMapping:T3.ACESFilmicToneMapping;R.toneMappingExposure=1.05;}
-function makeComposer(R,S,st,w,h){if(!st.bloom||!T3.EffectComposer||!T3.UnrealBloomPass)return null;const c=new T3.EffectComposer(R);c.addPass(new T3.RenderPass(S.scene,S.cam));
-  c.addPass(new T3.UnrealBloomPass(new T3.Vector2(w,h),st.bloom[0],st.bloom[1],st.bloom[2]));if(T3.GammaCorrectionShader)c.addPass(new T3.ShaderPass(T3.GammaCorrectionShader));return c;}
+/* мягкая плёнка для нового движка: цвета как задумано, только самые яркие места не выгорают */
+if(T3)T3.ShaderChunk.tonemapping_pars_fragment=T3.ShaderChunk.tonemapping_pars_fragment.replace('vec3 CustomToneMapping( vec3 color ) { return color; }','vec3 CustomToneMapping( vec3 color ) { color*=toneMappingExposure;return mix(color,.68+.32*(1.-exp(-(color-.68)/.32)),step(.68,color)); }');
+function setupRenderer(R,st,e){R.outputEncoding=T3.sRGBEncoding;R.toneMapping=st.bloom?T3.NoToneMapping:e&&isNew(e)?T3.CustomToneMapping:T3.ACESFilmicToneMapping;R.toneMappingExposure=1.05;}
+function makeComposer(R,S,st,w,h){if(!st.bloom||!T3.EffectComposer||!T3.UnrealBloomPass)return null;const bl=S.ctx.B&&S.ctx.B.v===2&&st.bloom2||st.bloom;const c=new T3.EffectComposer(R);c.addPass(new T3.RenderPass(S.scene,S.cam));
+  c.addPass(new T3.UnrealBloomPass(new T3.Vector2(w,h),bl[0],bl[1],bl[2]));if(T3.GammaCorrectionShader)c.addPass(new T3.ShaderPass(T3.GammaCorrectionShader));return c;}
 
 /* ================= рисование ================= */
 let TR=null;
@@ -597,8 +1106,8 @@ const queue=[];let pumping=false;
 function pump(){const t=performance.now();while(queue.length&&performance.now()-t<20){const f=queue.shift();try{f();}catch(e){console.error(e);}}if(queue.length)requestAnimationFrame(pump);else pumping=false;}
 function enqueue(f,front){if(front)queue.unshift(f);else queue.push(f);if(!pumping){pumping=true;requestAnimationFrame(pump);}}
 function drawStill(cv,e,size){if(!HAS3D)return;enqueue(()=>{if(!cv.isConnected)return;const st=STYLES[e.s],R=thumbRenderer(),dpr=Math.min(2,window.devicePixelRatio||1),px=Math.round(size*dpr);
-  setupRenderer(R,st);const rs=st.pixel?Math.round(st.pixel*.6):px;R.setPixelRatio(1);R.setSize(rs,rs,false);
-  const S=buildScene(e,st,R);S.ctx.root.rotation.y=.35;S.ctx.anims.forEach(f=>f(0,1));const comp=makeComposer(R,S,st,rs,rs);if(comp)comp.render();else R.render(S.scene,S.cam);
+  setupRenderer(R,st,e);const rs=st.pixel?Math.round(st.pixel*.6):px;R.setPixelRatio(1);R.setSize(rs,rs,false);
+  const S=sceneOf(e,st,R);S.ctx.root.rotation.y=.35;S.ctx.anims.forEach(f=>f(0,1));const comp=makeComposer(R,S,st,rs,rs);shadowStep(R,S);if(comp)comp.render();else R.render(S.scene,S.cam);
   cv.width=cv.height=px;const c=cv.getContext('2d');c.imageSmoothingEnabled=!st.pixel;c.drawImage(R.domElement,0,0,px,px);disposeScene(S);});}
 
 let anim=null;
@@ -608,14 +1117,14 @@ function animate(cv,e,frameEl){
   if(!HAS3D){if(loading)loading.textContent='Этот браузер не умеет показывать 3D. Открой страницу в Chrome или Safari.';return;}
   const st=STYLES[e.s];let R;
   try{R=new T3.WebGLRenderer({canvas:cv,antialias:!st.pixel});}catch(err){if(loading)loading.textContent='Не получилось включить 3D на этом устройстве.';return;}
-  setupRenderer(R,st);const size=frameEl.clientWidth||480,dpr=Math.min(2,window.devicePixelRatio||1);
+  setupRenderer(R,st,e);const size=frameEl.clientWidth||480,dpr=Math.min(2,window.devicePixelRatio||1);
   let rw;if(st.pixel){R.setPixelRatio(1);R.setSize(st.pixel,st.pixel,false);cv.classList.add('pix');rw=st.pixel;}else{R.setPixelRatio(dpr);R.setSize(size,size,false);rw=size*dpr;}
-  let S,comp,alive=true,th=.35,tilt=0,last=performance.now(),hold=0,drag=null,t=0;
-  requestAnimationFrame(()=>{if(!alive)return;try{S=buildScene(e,st,R);S.ctx.anims.forEach(f=>f(0,1));comp=makeComposer(R,S,st,rw,rw);}catch(err){console.error(err);if(loading)loading.textContent='Не получилось собрать букет.';return;}if(loading){loading.hidden=true;loading.style.display='none';}requestAnimationFrame(tick);});
+  let S,comp,q=dpr,sl=0,alive=true,th=.35,tilt=0,last=performance.now(),hold=0,drag=null,t=0;
+  requestAnimationFrame(()=>{if(!alive)return;try{S=sceneOf(e,st,R);S.ctx.anims.forEach(f=>f(0,1));comp=makeComposer(R,S,st,rw,rw);}catch(err){console.error(err);if(loading)loading.textContent='Не получилось собрать букет.';return;}if(loading){loading.hidden=true;loading.style.display='none';}requestAnimationFrame(tick);});
   function tick(now){if(!alive)return;if(!cv.isConnected){stop();return;}const dt=Math.min(.1,(now-last)/1000);last=now;
-    if(!document.hidden){t+=dt;if(!drag&&now>hold&&!reduce)th+=dt*TAU/36;if(!drag)tilt*=.96;
+    if(!document.hidden){t+=dt;/* слабое устройство: понижаем чёткость, а не плавность */if(!st.pixel&&q>1&&t>1.5){sl+=dt>.03?1:-1;if(sl<0)sl=0;if(sl>45){sl=0;q=Math.max(1,q-.35);R.setPixelRatio(q);R.setSize(size,size,false);if(comp)comp.setSize(size*q,size*q);}}if(!drag&&now>hold&&!reduce)th+=dt*TAU/36;if(!drag)tilt*=.96;
       S.ctx.root.rotation.y=th;S.ctx.root.rotation.x=tilt;S.ctx.bq.position.y=reduce?0:Math.sin(t*.9)*.035;if(!reduce)S.ctx.anims.forEach(f=>f(dt,t));if(st.anim)st.anim(S.ctx,dt,t);
-      if(comp)comp.render();else R.render(S.scene,S.cam);}
+      shadowStep(R,S);if(comp)comp.render();else R.render(S.scene,S.cam);}
     requestAnimationFrame(tick);}
   cv.addEventListener('pointerdown',ev=>{drag={x:ev.clientX,y:ev.clientY,th,tilt};try{cv.setPointerCapture(ev.pointerId);}catch(_){}});
   cv.addEventListener('pointermove',ev=>{if(!drag)return;th=drag.th+(ev.clientX-drag.x)*.011;tilt=clamp(drag.tilt+(ev.clientY-drag.y)*.004,-.35,.45);});
@@ -631,17 +1140,17 @@ function fmtDate(k){const a=k.split('-').map(Number);return new Date(a[0],a[1]-1
 function sorted(){return Object.keys(DATA.days).filter(k=>{const e=DATA.days[k];return e&&STYLES[e.s];}).sort();}
 function plural(n,a,b,c){const m=n%10,h=n%100;return m===1&&h!==11?a:m>=2&&m<=4&&(h<10||h>=20)?b:c;}
 function cap(s){return s.charAt(0).toUpperCase()+s.slice(1);}
-function recentKinds(day,n){const set=new Set();sorted().filter(k=>k<day).slice(-(n||4)).forEach(d=>{const k=DATA.days[d].k;if(k)[k.m].concat(k.a||[],[k.s]).forEach(x=>set.add(x));});return set;}
+function recentKinds(day,n){const set=new Set();sorted().filter(k=>k<day).slice(-(n||4)).forEach(d=>{const k=DATA.days[d].k;if(k)[k.m].concat(k.a||[],k.f||[],[k.s],k.g!=null?["g"+k.g]:[]).forEach(x=>set.add(x));});return set;}
 function candidates(day){
   const r=rngOf(hashStr('choice:'+day)),recent={};
   sorted().filter(k=>k<day).slice(-6).forEach(k=>{recent[DATA.days[k].s]=1;});
   let pool=shuffle(STYLE_KEYS.filter(k=>!recent[k]),r);if(pool.length<3)pool=shuffle(STYLE_KEYS.slice(),r);
   const rk=recentKinds(day,4),used=new Set();
-  return pool.slice(0,3).map((s,i)=>({s,seed:hashStr(day+':'+s),k:pickKinds(rngOf(hashStr('kinds:'+day+':'+i)),rk,used)}));
+  return pool.slice(0,3).map((s,i)=>({s,seed:hashStr(day+':'+s),k:pickKinds2(rngOf(hashStr('kinds:'+day+':'+i)),rk,used)}));
 }
-function titleOf(e){const B=makeBouquet(e.seed,e.k),st=STYLES[e.s],M=B.main,o=[];
+function titleOf(e){const B=isNew(e)?makeBouquet2(e.seed,e.k):makeBouquet(e.seed,e.k),st=STYLES[e.s],M=B.main,o=[];
   B.second.forEach(K=>{if(K!==M&&o.indexOf(K.pl)<0)o.push(K.pl);});
-  const comp='В центре '+M.name+', вокруг '+o.join(' и ')+(B.spike&&o.indexOf(B.spike.pl)<0?', а ещё '+B.spike.pl:'')+'.';
+  const comp='В центре '+M.name+', вокруг '+(o.length>2?o.slice(0,-1).join(', ')+' и '+o[o.length-1]:o.join(' и '))+(B.spike&&o.indexOf(B.spike.pl)<0?', а ещё '+B.spike.pl:'')+'.';
   return{name:cap(st.adj)+' букет '+(/^[сзшжщ][^аеёиоуыэюя]/i.test(M.ins)?'со ':'с ')+M.ins,desc:(M.rare?'Редкий цветок дня: '+M.name+'. ':'')+cap(st.desc)+'. '+comp,rare:!!M.rare};}
 
 const WIDGET_SRC="// Букет дня: виджет для приложения Scripting (iPhone).\n// Показывает последний подаренный букет и записку,\n// а когда появляется новый букет, присылает уведомление.\nimport { VStack, HStack, Text, Image, Spacer, Widget, Notification } from 'scripting'\n\nconst SITE = '__SITE__'\n\ntype Today = { date: string, label: string, name: string, note: string, img: string }\n\nasync function load(): Promise<Today | null> {\n  try {\n    const r = await fetch(SITE + 'today.json?t=' + Date.now(), { timeout: 20 })\n    if (!r.ok) throw new Error('http ' + r.status)\n    const j = (await r.json()) as Today\n    const prev = Storage.get<string>('lastImg')\n    if (prev && prev !== j.img) {\n      try {\n        await Notification.schedule({\n          title: 'Новый букет 🌸',\n          body: j.note && j.note.length ? j.note : j.name,\n          tapAction: { type: 'openURL', url: SITE }\n        })\n      } catch (e) {}\n    }\n    Storage.set('lastImg', j.img)\n    Storage.set('today', j)\n    return j\n  } catch (e) {\n    return Storage.get<Today>('today')\n  }\n}\n\nfunction Bouquet({ j, size }: { j: Today, size?: number }) {\n  return (\n    <Image\n      imageUrl={SITE + j.img}\n      resizable\n      scaleToFit\n      frame={size ? { width: size, height: size } : undefined}\n      widgetAccentedRenderingMode=\"fullColor\"\n    />\n  )\n}\n\nfunction View({ j }: { j: Today | null }) {\n  if (!j) {\n    return (\n      <VStack widgetURL={SITE}>\n        <Text font=\"headline\">Первый букет скоро появится 🌸<\/Text>\n      <\/VStack>\n    )\n  }\n  const words = j.note && j.note.length ? j.note : j.name\n  const fam = Widget.family\n\n  if (fam === 'systemSmall') {\n    return (\n      <VStack widgetURL={SITE} spacing={2}>\n        <Bouquet j={j} />\n        {j.note ? <Text font=\"caption\" lineLimit={1}>{j.note}<\/Text> : null}\n      <\/VStack>\n    )\n  }\n\n  if (fam === 'systemMedium') {\n    return (\n      <HStack widgetURL={SITE} spacing={12}>\n        <Bouquet j={j} size={140} />\n        <VStack alignment=\"leading\" spacing={6}>\n          <Text font=\"caption\" foregroundStyle=\"#b3305c\">{j.label}<\/Text>\n          <Text font=\"headline\" lineLimit={5}>{words}<\/Text>\n          <Spacer />\n        <\/VStack>\n        <Spacer />\n      <\/HStack>\n    )\n  }\n\n  return (\n    <VStack widgetURL={SITE} spacing={6}>\n      <Bouquet j={j} />\n      <Text font=\"caption\" foregroundStyle=\"#b3305c\">{j.label}<\/Text>\n      <Text font=\"headline\" lineLimit={3}>{words}<\/Text>\n    <\/VStack>\n  )\n}\n\nasync function run() {\n  const j = await load()\n  Widget.present(<View j={j} />, { policy: 'after', date: new Date(Date.now() + 20 * 60 * 1000) })\n}\n\nrun()\n";
@@ -664,8 +1173,8 @@ async function putFile(p,b64,msg,sha){const body={message:msg,content:b64};if(sh
 const b64u=s=>btoa(unescape(encodeURIComponent(s)));
 const unb64u=s=>decodeURIComponent(escape(atob(s.replace(/\n/g,''))));
 function blobB64(b){return new Promise((res,rej)=>{const f=new FileReader();f.onload=()=>res(String(f.result).split(',')[1]);f.onerror=rej;f.readAsDataURL(b);});}
-function snapshot(e,size){return new Promise((res,rej)=>{try{const st=STYLES[e.s],R=thumbRenderer();setupRenderer(R,st);const rs=st.pixel?Math.round(st.pixel*1.2):size;R.setPixelRatio(1);R.setSize(rs,rs,false);
-  const S=buildScene(e,st,R);S.ctx.root.rotation.y=.35;S.ctx.anims.forEach(f=>f(0,1));const comp=makeComposer(R,S,st,rs,rs);if(comp)comp.render();else R.render(S.scene,S.cam);
+function snapshot(e,size){return new Promise((res,rej)=>{try{const st=STYLES[e.s],R=thumbRenderer();setupRenderer(R,st,e);const rs=st.pixel?Math.round(st.pixel*1.2):size;R.setPixelRatio(1);R.setSize(rs,rs,false);
+  const S=sceneOf(e,st,R);S.ctx.root.rotation.y=.35;S.ctx.anims.forEach(f=>f(0,1));const comp=makeComposer(R,S,st,rs,rs);shadowStep(R,S);if(comp)comp.render();else R.render(S.scene,S.cam);
   const cv=document.createElement('canvas');cv.width=cv.height=size;const c=cv.getContext('2d');c.imageSmoothingEnabled=!st.pixel;c.drawImage(R.domElement,0,0,size,size);disposeScene(S);
   cv.toBlob(b=>b?res(b):rej(new Error('Не получилось сделать картинку букета.')),'image/jpeg',.9);}catch(err){rej(err);}});}
 
